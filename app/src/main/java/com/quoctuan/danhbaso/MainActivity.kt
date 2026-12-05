@@ -522,13 +522,14 @@ private fun DrawerRow(
                 ChipStyle.NAVY_GLOW -> Modifier.glow(shape, 8.dp, Color(0xFF2F86FF))
                     .clip(shape).background(Color(0xFF123C74)).border(1.2.dp, Color(0xFF5CC2FF), shape)
                 // Màn hình gọi = Điện thoại: viền phát sáng xanh lá
-                ChipStyle.GREEN_GLOW -> Modifier.glow(shape, 8.dp, Color(0xFF1FB57A))
-                    .clip(shape).background(Color(0xFF1FB57A).copy(alpha = 0.14f)).border(1.2.dp, Color(0xFF2FC46E), shape)
+                // Nền đặc (không trong suốt) để vệt sáng phía sau không lộ thành dải trắng
+                ChipStyle.GREEN_GLOW -> Modifier.glow(shape, 8.dp, Color(0xFF1FB57A).copy(alpha = 0.6f))
+                    .clip(shape).background(if (C.dark) Color(0xFF0F3D27) else Color(0xFFDDF6E8)).border(1.2.dp, Color(0xFF2FC46E), shape)
                 ChipStyle.PLAIN -> Modifier.clip(shape).background((valueColor ?: C.Sub2).copy(alpha = 0.12f))
             }
             val textColor = when (chip) {
                 ChipStyle.NAVY_GLOW -> Color.White
-                ChipStyle.GREEN_GLOW -> Color(0xFF1E9E5E)
+                ChipStyle.GREEN_GLOW -> if (C.dark) Color(0xFF7FF0B4) else Color(0xFF127A48)
                 ChipStyle.PLAIN -> valueColor ?: C.Sub2
             }
             Row(

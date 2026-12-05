@@ -373,7 +373,13 @@ private fun GroupCallScreen(call: Call) {
     val since = call.details?.connectTimeMillis ?: 0L
     GroupCallContent(
         title = GroupCall.title,
-        members = GroupCall.members.map { GroupRow(it.name, it.status) },
+        members = GroupCall.members.map { m ->
+            val c = m.call
+            val held = m.status == GroupCall.St.JOINED && c != null &&
+                (CallManager.state(c) == Call.STATE_HOLDING || c.parent?.let { CallManager.state(it) == Call.STATE_HOLDING } == true)
+            val ring = if (m.status == GroupCall.St.RINGING && m.ringSince > 0) ((now - m.ringSince) / 1000).toInt() else -1
+            GroupRow(m.name, m.status, held, ring)
+        },
         timer = if (since > 0 && CallManager.state(call) == Call.STATE_ACTIVE) formatDuration(now - since) else null,
         muted = CallManager.isMuted(), speaker = CallManager.isSpeaker(),
         onMute = { CallManager.setMuted(!CallManager.isMuted()) },
@@ -386,6 +392,7 @@ private fun GroupCallScreen(call: Call) {
         onRetry = { i -> GroupCall.members.getOrNull(i)?.let { GroupCall.retry(it) } },
         onKick = { i -> GroupCall.members.getOrNull(i)?.let { GroupCall.kick(it) } },
         onEnd = { GroupCall.endAll() },
+        paused = GroupCall.paused, notice = GroupCall.notice, onSkip = { GroupCall.skip() },
     )
 }
 

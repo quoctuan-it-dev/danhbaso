@@ -50,14 +50,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -289,11 +293,46 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<SecReport?>(null) }
+    // Số mục đã hiện kết quả; đang kiểm tra = còn mục chưa hiện
+    var shown by remember { mutableIntStateOf(0) }
+    var scanning by remember { mutableStateOf(false) }
+    var checkedAt by remember { mutableLongStateOf(0L) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun recheck() {
-        report = null
-        scope.launch { report = withContext(Dispatchers.IO) { SecurityCheck.run(ctx) } }
+        job?.cancel()
+        scanning = true
+        shown = 0
+        job = scope.launch {
+            // Kiểm tra THẬT mỗi lần bấm (không dùng lại kết quả cũ)
+            val r = withContext(Dispatchers.IO) { SecurityCheck.run(ctx) }
+            report = r
+            // Hiện từng mục một: mỗi mục giữ vòng quay một chút để mắt kịp theo dõi
+            for (i in r.items.indices) {
+                delay(450)
+                shown = i + 1
+            }
+            delay(250)
+            checkedAt = System.currentTimeMillis()
+            scanning = false
+        }
     }
     LaunchedEffect(Unit) { recheck() }
+    // Quay lại từ Cài đặt (VD vừa đặt khóa màn hình) → tự kiểm tra lại
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        var away = false
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> away = true
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (away) { away = false; recheck() }
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopBar("Kiểm tra bảo mật", onBack)
         Column(
@@ -301,12 +340,13 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val r = report
-            if (r == null) {
-                Text("Đang kiểm tra…", color = C.Sub2)
-            } else {
-                SecHero(r)
-                SecList(r.items)
-                PrimaryButton("Kiểm tra lại", modifier = Modifier.fillMaxWidth()) { recheck() }
+            SecHero(r, scanning, shown, checkedAt)
+            if (r != null) SecList(r.items, if (scanning) shown else r.items.size)
+            PrimaryButton(
+                if (scanning) "Đang kiểm tra…" else "Kiểm tra lại",
+                modifier = Modifier.fillMaxWidth(), enabled = !scanning
+            ) { recheck() }
+            if (r != null && !scanning) {
                 if (data.prefs.ignoredSecurity.isNotEmpty()) {
                     SecondaryButton("Hỏi lại các cảnh báo đã ẩn", Modifier.fillMaxWidth()) {
                         data.prefs.ignoredSecurity = emptySet()
@@ -373,26 +413,75 @@ private fun okSubtitle(i: SecItem): String = when {
     else -> ""
 }
 
+/** Tên trung tính của mục khi chưa có kết quả (không lộ kết quả trước khi hiện). */
+private fun neutralTitle(i: SecItem): String = when {
+    i.id == "sig" -> "App chính chủ"
+    i.id == "root" -> "Máy có bị root không"
+    i.id == "lock" -> "Khóa màn hình"
+    i.id.startsWith("a11y") -> "App lạ đọc màn hình"
+    i.id == "debugger" -> "Công cụ gỡ lỗi"
+    i.id.startsWith("patch") -> "Bản vá bảo mật"
+    else -> i.title
+}
+
+/** Đang kiểm tra mục này: tìm gì. */
+private fun runningSubtitle(i: SecItem): String = when {
+    i.id == "sig" -> "Đang so con dấu của app…"
+    i.id == "root" -> "Đang tìm dấu vết root…"
+    i.id == "lock" -> "Đang hỏi Android về khóa máy…"
+    i.id.startsWith("a11y") -> "Đang xem các app có quyền Trợ năng…"
+    else -> "Đang kiểm tra…"
+}
+
+private fun clock(t: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
+
+/** Thẻ lớn phía trên. [scanning] = đang kiểm tra, [shown] = số mục đã có kết quả. */
 @Composable
-private fun SecHero(r: SecReport) {
-    val total = r.items.size.coerceAtLeast(1)
-    val okCount = r.items.count { it.level == SecLevel.OK }
-    val (title, sub, colors, accent, icon) = when {
+private fun SecHero(r: SecReport?, scanning: Boolean, shown: Int, checkedAt: Long) {
+    val items = r?.items.orEmpty()
+    val total = items.size.coerceAtLeast(1)
+    val okCount = items.count { it.level == SecLevel.OK }
+    val at = if (checkedAt > 0) " · lúc ${clock(checkedAt)}" else ""
+    val blue = listOf(Color(0xFF0E3A6E), Color(0xFF1565C0), Color(0xFF1FB5E8))
+    val style = when {
+        scanning || r == null -> {
+            val cur = items.getOrNull(shown)
+            HeroStyle(
+                "Đang kiểm tra…",
+                if (cur != null) "Mục ${shown + 1}/${items.size} · ${neutralTitle(cur)}" else "Đang chuẩn bị…",
+                blue, Color(0xFF7CF5C0), Icons.Filled.GppGood
+            )
+        }
         r.danger.isNotEmpty() -> HeroStyle(
-            "App không an toàn", "$okCount/$total mục đạt · cần xử lý ngay",
+            "App không an toàn", "$okCount/$total mục đạt$at",
             listOf(Color(0xFF6B1218), Color(0xFFC0303A), Color(0xFFF06A5E)), Color(0xFFFFC2B8), Icons.Filled.GppBad
         )
         r.warnings.isNotEmpty() -> HeroStyle(
-            "Cần lưu ý", "$okCount/$total mục đạt · ${r.warnings.size} điểm cần xem",
+            "Cần lưu ý", "$okCount/$total mục đạt$at",
             listOf(Color(0xFF6A3A05), Color(0xFFC76A0A), Color(0xFFF2A33A)), Color(0xFFFFE08A), Icons.Filled.GppMaybe
         )
         else -> HeroStyle(
-            "Thiết bị an toàn", "$okCount/$total mục đạt · vừa kiểm tra",
-            listOf(Color(0xFF0E3A6E), Color(0xFF1565C0), Color(0xFF1FB5E8)), Color(0xFF7CF5C0), Icons.Filled.GppGood
+            "Thiết bị an toàn", "Đã kiểm tra $okCount/$total mục$at",
+            blue, Color(0xFF7CF5C0), Icons.Filled.GppGood
         )
     }
+    val busy = scanning || r == null
+    // Vòng quay khi đang kiểm tra
+    val t = rememberInfiniteTransition(label = "scan")
+    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "a")
+    // Khiên "nảy" nhẹ khi kiểm tra xong
+    val bounce = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(busy) {
+        if (!busy) {
+            bounce.snapTo(0.8f)
+            bounce.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 400f))
+        }
+    }
+    val progress = if (busy) shown.toFloat() / total else okCount.toFloat() / total
+    val bar by androidx.compose.animation.core.animateFloatAsState(progress, tween(400), label = "bar")
+
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(colors))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(style.colors))
     ) {
         // vòng trang trí góc phải
         Box(
@@ -406,24 +495,29 @@ private fun SecHero(r: SecReport) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    drawArc(
-                        color = accent, startAngle = -90f, sweepAngle = 360f * okCount / total,
-                        useCenter = false,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    )
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawCircle(Color.White.copy(alpha = 0.18f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                    if (busy) drawArc(style.accent, angle, 90f, false, style = stroke)
+                    else drawArc(style.accent, -90f, 360f * okCount / total, false, style = stroke)
                 }
                 Box(
-                    Modifier.size(66.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+                    Modifier.size(66.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }
+                        .clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
-                ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(38.dp)) }
+                ) {
+                    Icon(
+                        if (busy) Icons.Outlined.Shield else style.icon, null,
+                        tint = Color.White, modifier = Modifier.size(38.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                Text(style.title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text(style.sub, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
                 Spacer(Modifier.height(9.dp))
                 Box(Modifier.fillMaxWidth(0.9f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {
-                    Box(Modifier.fillMaxWidth(okCount.toFloat() / total).height(6.dp).clip(RoundedCornerShape(3.dp)).background(accent))
+                    Box(Modifier.fillMaxWidth(bar.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(style.accent))
                 }
             }
         }
@@ -432,25 +526,29 @@ private fun SecHero(r: SecReport) {
 
 private data class HeroStyle(val title: String, val sub: String, val colors: List<Color>, val accent: Color, val icon: ImageVector)
 
+/** Danh sách mục. [shown] = số mục đầu đã có kết quả; mục kế tiếp đang kiểm tra, còn lại đang chờ. */
 @Composable
-private fun SecList(items: List<SecItem>) {
+private fun SecList(items: List<SecItem>, shown: Int = items.size) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Card).padding(horizontal = 14.dp, vertical = 4.dp)
     ) {
         items.forEachIndexed { idx, i ->
-            SecRow(i)
+            SecRow(i, phase = when { idx < shown -> 0; idx == shown -> 1; else -> 2 })
             if (idx < items.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(C.Sub.copy(alpha = 0.12f)))
         }
     }
 }
 
+/** [phase]: 0 = có kết quả, 1 = đang kiểm tra, 2 = chờ tới lượt. */
 @Composable
-private fun SecRow(i: SecItem) {
+private fun SecRow(i: SecItem, phase: Int = 0) {
     val ctx = LocalContext.current
-    val col = levelColor(i.level)
-    val act = i.settingsAction
+    val done = phase == 0
+    val col = if (done) levelColor(i.level) else if (phase == 1) C.Green else C.Sub
+    val act = if (done) i.settingsAction else null
     Row(
         Modifier.fillMaxWidth()
+            .alpha(if (phase == 2) 0.45f else 1f)
             .then(if (act != null) Modifier.clickable { runCatching { ctx.startActivity(Intent(act)) } } else Modifier)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -459,12 +557,20 @@ private fun SecRow(i: SecItem) {
             Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(col.copy(alpha = 0.12f), col.copy(alpha = 0.24f)))),
             contentAlignment = Alignment.Center
-        ) { Icon(secIcon(i), null, tint = col, modifier = Modifier.size(24.dp)) }
+        ) { Icon(secIcon(if (done) i else i.copy(level = SecLevel.OK)), null, tint = col, modifier = Modifier.size(24.dp)) }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            val title = if (i.id == "sig" && i.level == SecLevel.OK) "App chính chủ" else i.title
+            val title = when {
+                !done -> neutralTitle(i)
+                i.id == "sig" && i.level == SecLevel.OK -> "App chính chủ"
+                else -> i.title
+            }
             Text(title, color = C.Text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-            val sub = i.detail.ifEmpty { if (i.level == SecLevel.OK) okSubtitle(i) else "" }
+            val sub = when (phase) {
+                1 -> runningSubtitle(i)
+                2 -> "Chờ kiểm tra"
+                else -> i.detail.ifEmpty { if (i.level == SecLevel.OK) okSubtitle(i) else "" }
+            }
             if (sub.isNotEmpty()) Text(sub, color = C.Sub2, fontSize = 12.5.sp)
             if (act != null) Text("Bấm để mở Cài đặt ›", color = col, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
         }
@@ -473,10 +579,20 @@ private fun SecRow(i: SecItem) {
             Modifier.clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.13f)).padding(horizontal = 9.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(7.dp).glow(CircleShape, 6.dp, col).clip(CircleShape).background(col))
-            Spacer(Modifier.width(4.dp))
+            when (phase) {
+                1 -> androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp), color = col, strokeWidth = 2.dp, trackColor = col.copy(alpha = 0.2f)
+                )
+                0 -> Box(Modifier.size(7.dp).glow(CircleShape, 6.dp, col).clip(CircleShape).background(col))
+                else -> {}
+            }
+            if (phase != 2) Spacer(Modifier.width(5.dp))
             Text(
-                when (i.level) { SecLevel.OK -> "Đạt"; SecLevel.WARN -> "Lưu ý"; SecLevel.DANGER -> "Nguy hiểm" },
+                when (phase) {
+                    1 -> "Đang xem"
+                    2 -> "Chờ"
+                    else -> when (i.level) { SecLevel.OK -> "Đạt"; SecLevel.WARN -> "Lưu ý"; SecLevel.DANGER -> "Nguy hiểm" }
+                },
                 color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold
             )
         }
@@ -520,7 +636,7 @@ private fun PreviewSecList() = AppTheme(theme = 0, mode = 1) {
         ), ""
     )
     Column(Modifier.fillMaxSize().background(C.Bg).padding(16.dp)) {
-        SecHero(r)
+        SecHero(r, scanning = false, shown = r.items.size, checkedAt = System.currentTimeMillis())
         Spacer(Modifier.height(12.dp))
         SecList(r.items)
     }

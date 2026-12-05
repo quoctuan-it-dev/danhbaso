@@ -53,6 +53,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -328,57 +332,143 @@ fun ContactsScreen(
 fun AccountSheet(data: AppData, onDismiss: () -> Unit, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var picked by remember { mutableStateOf(data.selectedAccount) }
+    var picked by remember { mutableStateOf(data.selectedAccount ?: data.accounts.firstOrNull()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = C.Nav) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Tài khoản Gmail đang dùng", color = C.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("Số mới và số khôi phục sẽ lưu vào tài khoản này", color = C.Sub, fontSize = 13.sp)
-            if (data.accounts.isEmpty()) {
-                Text("Chưa có Gmail nào trên máy.", color = C.Orange, fontSize = 14.sp)
+        AccountSheetContent(
+            accounts = data.accounts, counts = data.accountCounts, picked = picked,
+            onPick = { picked = it },
+            onAdd = { Actions.addGoogleAccount(ctx) },
+            onDone = {
+                picked?.let { data.selectAccount(it) }
+                onChanged()
+                onDismiss()
             }
-            for (a in data.accounts) {
-                val sel = a == picked
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (sel) C.GreenBg else C.Card)
-                        .border(2.dp, if (sel) C.Green else C.Line, RoundedCornerShape(16.dp))
-                        .clickable { picked = a }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Avatar(a, 40.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(a, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${data.accountCounts[a] ?: 0} liên hệ" + if (a == data.selectedAccount) " · đang chọn" else "", color = C.Sub, fontSize = 12.sp)
-                    }
-                    Box(
-                        Modifier.size(28.dp).clip(CircleShape).background(if (sel) C.Green else Color.Transparent)
-                            .border(2.dp, if (sel) C.Green else C.TickOff, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { if (sel) Icon(Icons.Filled.Check, null, tint = C.OnGreen, modifier = Modifier.size(16.dp)) }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, C.Border, RoundedCornerShape(16.dp))
-                    .clickable { Actions.addGoogleAccount(ctx) }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(C.Search), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Add, null, tint = C.Blue)
-                }
-                Spacer(Modifier.width(14.dp))
-                Text("Thêm tài khoản Gmail khác", color = C.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Button(
-                onClick = {
-                    picked?.let { data.selectAccount(it) }
-                    onChanged()
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = C.Blue, contentColor = C.OnBlue)
-            ) { Text("Xong", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-        }
+        )
     }
+}
+
+/** Nội dung bảng Gmail (tách riêng để xem được trong Preview). */
+@Composable
+internal fun AccountSheetContent(
+    accounts: List<String>, counts: Map<String, Int>, picked: String?,
+    onPick: (String) -> Unit, onAdd: () -> Unit, onDone: () -> Unit,
+) {
+    val green = listOf(Color(0xFF0F7A4F), Color(0xFF1FB57A), Color(0xFF5FE3A8))
+    // Tài khoản khác: tài khoản có nhiều liên hệ xếp trước
+    val others = accounts.filter { it != picked }.sortedByDescending { counts[it] ?: 0 }
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(
+                    Brush.linearGradient(listOf(Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853), Color(0xFF4285F4)))
+                ),
+                contentAlignment = Alignment.Center
+            ) { Text("G", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black) }
+            Spacer(Modifier.width(10.dp))
+            Text("Tài khoản Gmail", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Gap(6)
+        Text("Số mới và số khôi phục sẽ lưu vào tài khoản đang dùng", color = C.Sub, fontSize = 13.sp)
+        Gap(14)
+        if (accounts.isEmpty()) {
+            Text("Chưa có Gmail nào trên máy.", color = C.Orange, fontSize = 14.sp)
+        }
+        // Thẻ xanh: tài khoản đang dùng
+        if (picked != null) {
+            val shape = RoundedCornerShape(22.dp)
+            Box(
+                Modifier.fillMaxWidth().glow(shape, 10.dp, Color(0xFF1FB57A)).clip(shape).background(Brush.linearGradient(green))
+            ) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(40.dp, (-50).dp).size(150.dp)
+                        .border(14.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                )
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).glow(CircleShape, 6.dp, Color.White).clip(CircleShape).background(Color.White))
+                        Spacer(Modifier.width(6.dp))
+                        Text("ĐANG DÙNG", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                    }
+                    Gap(10)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))
+                                .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(picked.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(picked, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${counts[picked] ?: 0} liên hệ đã lưu", color = Color.White.copy(alpha = 0.9f), fontSize = 12.5.sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Check, null, tint = Color(0xFF14965F), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (others.isNotEmpty()) {
+            Gap(16)
+            Text("TÀI KHOẢN KHÁC TRÊN MÁY", color = C.Sub, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp,
+                modifier = Modifier.padding(start = 4.dp))
+            Gap(6)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Card)) {
+                others.forEachIndexed { idx, a ->
+                    val n = counts[a] ?: 0
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(a) }.padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Avatar(a, 36.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                a, color = if (n > 0) C.Text else C.Sub2, fontSize = 14.5.sp,
+                                fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text(if (n > 0) "$n liên hệ" else "Chưa có liên hệ", color = C.Sub, fontSize = 12.sp)
+                        }
+                        Box(Modifier.size(22.dp).border(2.dp, C.TickOff, CircleShape))
+                    }
+                    if (idx < others.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(C.Sub.copy(alpha = 0.12f)))
+                }
+            }
+        }
+        Gap(10)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .dashedBorder(C.Sub.copy(alpha = 0.6f), 16.dp)
+                .clickable(onClick = onAdd).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(C.Blue.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Add, null, tint = C.Blue)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Thêm tài khoản Gmail khác", color = C.Blue, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Gap(14)
+        Box(
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2ECC8A), Color(0xFF13875A))))
+                .clickable(onClick = onDone),
+            contentAlignment = Alignment.Center
+        ) { Text("Xong", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+    }
+}
+
+/** Viền đứt nét bo góc. */
+internal fun Modifier.dashedBorder(color: Color, radius: androidx.compose.ui.unit.Dp): Modifier = this.drawBehind {
+    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+        width = 1.6.dp.toPx(),
+        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))
+    )
+    drawRoundRect(color, cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()), style = stroke)
 }
 
 @Composable

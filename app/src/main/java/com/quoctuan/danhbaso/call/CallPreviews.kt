@@ -48,11 +48,14 @@ private fun PreviewOngoing() = CallPreviewFrame {
 @Composable
 private fun PreviewGroupInviting() = CallPreviewFrame {
     val m = listOf(
-        GroupRow("Mẹ Kiều", GroupCall.St.JOINED),
-        GroupRow("Ba", GroupCall.St.RINGING),
+        GroupRow("Mẹ Kiều", GroupCall.St.JOINED, held = true),
+        GroupRow("Ba", GroupCall.St.RINGING, ringSecs = 12),
         GroupRow("Chị Hai", GroupCall.St.WAIT),
     )
-    GroupCallContent("Gia đình", m, null, false, false, {}, {}, {}, {}, {}, {})
+    GroupCallContent(
+        title = "Gia đình", members = m, timer = "01:05", muted = false, speaker = false,
+        onMute = {}, onSpeaker = {}, onAddPerson = {}, onRetry = {}, onKick = {}, onEnd = {},
+    )
 }
 
 @androidx.compose.ui.tooling.preview.Preview(name = "Gọi nhóm · đang nói chuyện", widthDp = 360, heightDp = 780)
@@ -63,7 +66,10 @@ private fun PreviewGroupTalking() = CallPreviewFrame {
         GroupRow("Chị Hai", GroupCall.St.JOINED),
         GroupRow("Ba", GroupCall.St.MISSED),
     )
-    GroupCallContent("Gia đình", m, "01:24", false, true, {}, {}, {}, {}, {}, {})
+    GroupCallContent(
+        title = "Gia đình", members = m, timer = "01:24", muted = false, speaker = true,
+        onMute = {}, onSpeaker = {}, onAddPerson = {}, onRetry = {}, onKick = {}, onEnd = {},
+    )
 }
 
 @androidx.compose.ui.tooling.preview.Preview(name = "Ghi số khi đang gọi", widthDp = 360, heightDp = 780)

@@ -91,7 +91,14 @@ import kotlin.math.roundToInt
 // (Preview chạy trên máy tính, không có phần cuộc gọi của Android).
 
 /** Một dòng trong màn gọi nhóm. */
-internal data class GroupRow(val name: String, val status: GroupCall.St)
+internal data class GroupRow(
+    val name: String,
+    val status: GroupCall.St,
+    /** Đã vào nhóm nhưng đang bị giữ máy (chờ trong lúc gọi người kế). */
+    val held: Boolean = false,
+    /** Số giây đã đổ chuông (-1 = không đổ chuông). */
+    val ringSecs: Int = -1,
+)
 
 // Màu riêng của màn hình gọi (nền tối, không đổi theo bộ màu app để luôn dễ nhìn)
 internal val NAVY_TOP = Color(0xFF0A1F42)
@@ -386,13 +393,22 @@ internal fun GroupCallContent(
     title: String, members: List<GroupRow>, timer: String?, muted: Boolean, speaker: Boolean,
     onMute: () -> Unit, onSpeaker: () -> Unit, onAddPerson: () -> Unit,
     onRetry: (Int) -> Unit, onKick: (Int) -> Unit, onEnd: () -> Unit,
+    paused: Boolean = false, notice: String? = null, onSkip: () -> Unit = {},
 ) {
     val joined = members.count { it.status == GroupCall.St.JOINED }
+    val ringing = members.firstOrNull { it.status == GroupCall.St.RINGING }
+    val waitingOne = members.firstOrNull { it.status == GroupCall.St.JOINED && it.held }
     val inviting = members.count { it.status == GroupCall.St.WAIT || it.status == GroupCall.St.RINGING }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(20.dp))
-        StatusChip(if (joined > 0) "Gọi nhóm · $joined người" else "Đang gọi nhóm")
+        StatusChip(
+            when {
+                joined > 0 && ringing != null -> "Gọi nhóm · $joined người · đang mời thêm"
+                joined > 0 -> "Gọi nhóm · $joined người"
+                else -> "Đang gọi nhóm"
+            }
+        )
         Spacer(Modifier.height(18.dp))
         Text(
             if (joined == 0 && inviting > 0) "Đang mời $inviting người…" else title,
@@ -422,13 +438,15 @@ internal fun GroupCallContent(
                     Text(m.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     val (txt, col) = when (m.status) {
-                        GroupCall.St.JOINED -> "Đang nói" to MINT
-                        GroupCall.St.RINGING -> "Đang đổ chuông…" to SKY
-                        GroupCall.St.WAIT -> "Chờ tới lượt" to Color.White.copy(alpha = 0.7f)
+                        GroupCall.St.JOINED -> if (m.held) "Đang chờ" to Color(0xFFFFC56B) else "Đang nói" to MINT
+                        GroupCall.St.RINGING ->
+                            (if (m.ringSecs >= 0) "Đổ chuông %d:%02d".format(m.ringSecs / 60, m.ringSecs % 60) else "Đang đổ chuông…") to SKY
+                        GroupCall.St.WAIT -> if (paused) "Bấm để gọi" to SKY else "Chờ tới lượt" to Color.White.copy(alpha = 0.7f)
                         GroupCall.St.MISSED -> "Không nghe · Gọi lại" to RED_A
                         GroupCall.St.LEFT -> "Đã rời · Gọi lại" to Color(0xFFFFB35C)
                     }
-                    val canRetry = m.status == GroupCall.St.MISSED || m.status == GroupCall.St.LEFT
+                    val canRetry = m.status == GroupCall.St.MISSED || m.status == GroupCall.St.LEFT ||
+                        (paused && m.status == GroupCall.St.WAIT)
                     Text(
                         txt, color = col, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.16f))
@@ -446,10 +464,41 @@ internal fun GroupCallContent(
                 if (i < members.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             }
         }
+        // Đang gọi thêm người: người đã bắt máy phải chờ (nhà mạng bắt giữ máy khi gọi thêm)
+        if (joined > 0 && ringing != null) {
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x1FFFB54A))
+                    .border(1.dp, Color(0x55FFB54A), RoundedCornerShape(18.dp)).padding(12.dp)
+            ) {
+                val who = waitingOne?.name ?: "Người đã bắt máy"
+                Text(
+                    "$who đang chờ máy trong lúc gọi ${ringing.name} (tối đa ${GroupCall.RING_TIMEOUT_MS / 1000} giây).",
+                    color = Color(0xFFFFE2B3), fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFFFFB54A))
+                        .clickable(onClick = onSkip),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.text.BasicText(
+                        if (waitingOne != null) "Bỏ qua, nói tiếp với ${waitingOne.name}" else "Bỏ qua, nói tiếp",
+                        style = androidx.compose.ui.text.TextStyle(color = Color(0xFF3A2200), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center),
+                        maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+            }
+        }
+        if (notice != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(notice, color = Color(0xFFFFE2B3), fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
         if (joined == 0) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "App tự gọi lần lượt từng người. Ai nghe máy thì tự gộp vào. Không nghe sau 30 giây thì gọi người kế.",
+                "App tự gọi lần lượt từng người. Ai nghe máy thì tự gộp vào. Không nghe sau ${GroupCall.RING_TIMEOUT_MS / 1000} giây thì gọi người kế.",
                 color = Color.White.copy(alpha = 0.7f), fontSize = 12.5.sp, textAlign = TextAlign.Center
             )
         }
