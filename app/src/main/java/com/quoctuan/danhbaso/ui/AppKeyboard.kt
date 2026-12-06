@@ -62,7 +62,7 @@ private val LETTER_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
 /**
  * @param suggestions thanh gợi ý tên (chỉ hiện ở bàn phím chữ, khi có).
- * @param accents thanh cam chọn dấu cho chữ vừa gõ (ô Tên).
+ * @param accent thanh cam chọn dấu (ô Tên): hàng hình dạng (a â ă) + hàng dấu thanh (ầ ấ ẩ ẫ ậ).
  * @param showTabs hiện 2 nút Chữ | Số (ô Số điện thoại thì ẩn vì chỉ gõ số).
  */
 @Composable
@@ -78,8 +78,11 @@ fun AppKeyboard(
     doneLabel: String = "Ẩn",
     suggestions: List<String> = emptyList(),
     onSuggestion: (Int) -> Unit = {},
-    accents: List<Char> = emptyList(),
-    onAccent: (Char) -> Unit = {},
+    accent: AccentBar? = null,
+    onShape: (Char) -> Unit = {},
+    onTone: (Char) -> Unit = {},
+    /** Gợi ý đầu tiên tô nổi (VD cả tên có dấu); các gợi ý sau là lựa chọn phụ. */
+    firstIsMain: Boolean = false,
     showShift: Boolean = false,
     upper: Boolean = false,
     onShift: () -> Unit = {},
@@ -93,29 +96,67 @@ fun AppKeyboard(
             .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp)
     ) {
         // Hàng trên cùng: chọn dấu (ô Tên) hoặc gợi ý tên (ô tìm) – chỉ ở bàn phím chữ
-        if (mode == KbMode.LETTERS && accents.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                accents.forEach { ch ->
-                    Box(
-                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
-                            .background(C.Card).border(1.5.dp, Color(0xFFF0B37E), RoundedCornerShape(12.dp))
-                            .clickable { onAccent(ch) },
-                        contentAlignment = Alignment.Center
-                    ) { Text(ch.toString(), color = C.Text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold) }
+        if (mode == KbMode.LETTERS && accent != null) {
+            val orange = Color(0xFFF0B37E)
+            val on = Color(0xFFFF8A3D)
+            Text(accent.label, color = Color(0xFFB4501A), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+            // Hàng 1: hình dạng chữ (ô nhỏ, chữ to)
+            if (accent.shapes.size > 1) {
+                Row(Modifier.padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    accent.shapes.forEach { ch ->
+                        val sel = ch == accent.shape
+                        Box(
+                            Modifier.width(58.dp).height(36.dp).clip(RoundedCornerShape(11.dp))
+                                .background(if (sel) on else C.Card).border(1.5.dp, if (sel) on else orange, RoundedCornerShape(11.dp))
+                                .clickable { onShape(ch) },
+                            contentAlignment = Alignment.Center
+                        ) { Text(ch.toString(), color = if (sel) Color.White else C.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            // Hàng 2: dấu thanh cho hình dạng đang chọn
+            if (accent.tones.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    accent.tones.forEach { ch ->
+                        val sel = ch == accent.tone
+                        Box(
+                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (sel) on else C.Card).border(1.5.dp, if (sel) on else orange, RoundedCornerShape(12.dp))
+                                .clickable { onTone(ch) },
+                            contentAlignment = Alignment.Center
+                        ) { Text(ch.toString(), color = if (sel) Color.White else C.Text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold) }
+                    }
                 }
             }
         } else if (mode == KbMode.LETTERS && suggestions.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().height(40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (firstIsMain) 44.dp else 40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 suggestions.take(3).forEachIndexed { i, s ->
-                    if (i > 0) Box(Modifier.width(1.dp).height(22.dp).background(C.Line))
-                    Text(
-                        s, color = if (i == 0) C.Green else C.Text, fontSize = 15.sp,
-                        fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSuggestion(i) }
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                    if (firstIsMain) {
+                        // Ô lưu số: gợi ý cả tên nổi bật, lựa chọn phụ nhỏ hơn
+                        if (i > 0) Spacer(Modifier.width(6.dp))
+                        val main = i == 0
+                        Text(
+                            s, color = if (main) C.Green else C.Text, fontSize = 15.sp,
+                            fontWeight = if (main) FontWeight.ExtraBold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(if (main) 2f else 1f).clip(RoundedCornerShape(12.dp))
+                                .background(if (main) C.GreenBg else C.Card)
+                                .border(if (main) 1.5.dp else 1.dp, if (main) C.Green else C.Line, RoundedCornerShape(12.dp))
+                                .clickable { onSuggestion(i) }.padding(horizontal = 6.dp, vertical = 7.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    } else {
+                        if (i > 0) Box(Modifier.width(1.dp).height(22.dp).background(C.Line))
+                        Text(
+                            s, color = if (i == 0) C.Green else C.Text, fontSize = 15.sp,
+                            fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSuggestion(i) }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -243,59 +284,251 @@ fun KbField(
     }
 }
 
-/** Gõ tiếng Việt trên bàn phím app: chọn dấu cho chữ vừa gõ, và kiểu gõ Telex đơn giản (aa → â, ow → ơ, dd → đ…). */
-object VnInput {
-    // Dấu thanh: huyền, sắc, hỏi, ngã, nặng
-    private val TONES = charArrayOf('̀', '́', '̉', '̃', '̣')
 
-    private fun nfd(c: Char) = Normalizer.normalize(c.toString(), Normalizer.Form.NFD)
+/** Thanh cam chọn dấu cho tiếng đang gõ. [shape] = hình dạng đang có, [tone] = chữ có dấu thanh đang có (null = chưa có dấu). */
+data class AccentBar(val label: String, val shapes: List<Char>, val shape: Char, val tones: List<Char>, val tone: Char?)
+
+/** Gợi ý khi gõ tên không dấu: [full] = cả tên có dấu, [alts] = các cách hiểu khác của chữ cuối. */
+data class NameSuggest(val full: String?, val alts: List<String>)
+
+/**
+ * Gõ tiếng Việt trên bàn phím app (không cần Internet).
+ *
+ * Từng bước khi gõ một phím vào ô Tên:
+ * 1. Lấy "tiếng" đang gõ = phần sau dấu cách cuối cùng (VD "Nhau").
+ * 2. [telex] xem phím đó có phải phím Telex không (s f r x j z = dấu; aa ee oo dd w = mũ/móc/đ).
+ *    Có thì sửa tiếng đó và đặt dấu đúng nguyên âm chính ([mainVowel]); không thì thêm chữ như thường.
+ * 3. [accentBar] tạo thanh cam: hàng hình dạng (a â ă) + hàng dấu (ầ ấ ẩ ẫ ậ) cho nguyên âm chính.
+ * 4. [suggest] tra từ điển nhỏ có sẵn ([DICT]) để gợi ý cả tên có dấu (co tu ban banh → Cô Tư Bán Bánh).
+ */
+object VnInput {
+    // Dấu thanh theo thứ tự: huyền, sắc, hỏi, ngã, nặng (khớp phím Telex f s r x j)
+    private val TONES = charArrayOf('̀', '́', '̉', '̃', '̣')
+    private const val TONE_KEYS = "fsrxj"
+    /** Phụ âm cuối hợp lệ của tiếng Việt. */
+    private val FINALS = setOf("", "c", "ch", "m", "n", "ng", "nh", "p", "t")
+
+    private fun nfd(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD)
     private fun nfc(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC)
 
-    /** Bỏ dấu thanh, giữ dấu mũ/móc: "ấ" → "â". */
-    private fun stripTone(c: Char): Char = nfc(nfd(c).filter { it !in TONES }).firstOrNull() ?: c
-    /** Dấu thanh đang có (hoặc null). */
-    private fun toneOf(c: Char): Char? = nfd(c).firstOrNull { it in TONES }
-    /** Chữ gốc không dấu: "ấ" → "a", "đ" → "d". */
-    private fun root(c: Char): Char = when (c) { 'đ' -> 'd'; 'Đ' -> 'D'; else -> nfd(c).first() }
+    /** Dấu thanh của chữ (0..4) hoặc -1 nếu không có. */
+    fun toneOf(c: Char): Int = nfd(c.toString()).firstNotNullOfOrNull { ch -> TONES.indexOf(ch).takeIf { it >= 0 } } ?: -1
+    /** Hình dạng không dấu thanh: "ậ" → "â". */
+    fun shapeOf(c: Char): Char = nfc(nfd(c.toString()).filter { it !in TONES }).firstOrNull() ?: c
+    /** Chữ gốc: "ậ" → "a", "đ" → "d". */
+    fun root(c: Char): Char = when (c) { 'đ' -> 'd'; 'Đ' -> 'D'; else -> nfd(c.toString()).firstOrNull() ?: c }
+    private fun withTone(shape: Char, tone: Int): Char = if (tone < 0) shape else nfc("$shape${TONES[tone]}").firstOrNull() ?: shape
+    private fun isVowel(c: Char) = root(c).lowercaseChar() in "aeiouy"
+    private fun cased(like: Char, c: Char) = if (like.isUpperCase()) c.uppercaseChar() else c.lowercaseChar()
+    fun hasMarks(w: String) = com.quoctuan.danhbaso.util.TextUtil.removeDiacritics(w) != w
 
-    private fun withTone(base: Char, tone: Char?): Char = if (tone == null) base else nfc("$base$tone").first()
-
-    /** Các lựa chọn hiện ở thanh cam cho chữ [c] vừa gõ (rỗng nếu không phải nguyên âm hay d). */
-    fun options(c: Char): List<Char> {
-        val up = c.isUpperCase()
-        val lower = c.lowercaseChar()
-        val r = root(lower)
-        val out = ArrayList<Char>()
-        when (r) {
-            in "aeiouy" -> {
-                val b = stripTone(lower)
-                TONES.forEach { t -> out += nfc("$b$t").first() }
-                val shapes = when (r) { 'a' -> "aâă"; 'o' -> "oôơ"; 'e' -> "eê"; 'u' -> "uư"; else -> "" }
-                shapes.filter { it != b }.forEach { out += it }
-            }
-            'd' -> out += if (lower == 'đ') 'd' else 'đ'
-        }
-        return out.map { if (up) it.uppercaseChar() else it }
+    /** Đầu và cuối cụm nguyên âm của tiếng (bỏ qua "qu", "gi"). null nếu không có nguyên âm. */
+    private fun cluster(w: String): IntRange? {
+        var s = w.indexOfFirst { isVowel(it) }
+        if (s < 0) return null
+        val l0 = w.getOrNull(0)?.lowercaseChar()
+        if (s == 1 && s + 1 < w.length && isVowel(w[s + 1]) &&
+            ((l0 == 'q' && root(w[1]).lowercaseChar() == 'u') || (l0 == 'g' && root(w[1]).lowercaseChar() == 'i'))
+        ) s++
+        var e = s
+        while (e + 1 < w.length && isVowel(w[e + 1])) e++
+        return s..e
     }
 
-    /** Telex: gõ [typed] ngay sau [prev] thì [prev] đổi thành chữ trả về (null = không đổi). */
-    fun telex(prev: Char, typed: Char): Char? {
-        val up = prev.isUpperCase()
-        val p = prev.lowercaseChar()
-        val t = typed.lowercaseChar()
-        val tone = toneOf(p)
-        val b = stripTone(p)
-        val nb = when {
-            b == 'a' && t == 'a' -> 'â'
-            b == 'a' && t == 'w' -> 'ă'
-            b == 'e' && t == 'e' -> 'ê'
-            b == 'o' && t == 'o' -> 'ô'
-            b == 'o' && t == 'w' -> 'ơ'
-            b == 'u' && t == 'w' -> 'ư'
-            p == 'd' && t == 'd' -> 'đ'
-            else -> return null
+    /** Tiếng có giống tiếng Việt không (chỉ một cụm nguyên âm, phụ âm cuối hợp lệ). Tránh làm hỏng tên nước ngoài. */
+    private fun looksVietnamese(w: String): Boolean {
+        val r = cluster(w) ?: return false
+        val tail = w.substring(r.last + 1).lowercase()
+        return tail in FINALS
+    }
+
+    /** Vị trí nguyên âm mang dấu thanh. -1 nếu không có. */
+    fun mainVowel(w: String): Int {
+        val r = cluster(w) ?: return -1
+        val idx = r.toList()
+        idx.lastOrNull { shapeOf(w[it]).lowercaseChar() in "âăêôơ" }?.let { return it }
+        idx.firstOrNull { shapeOf(w[it]).lowercaseChar() == 'ư' }?.let { return it }
+        val plain = idx.joinToString("") { root(w[it]).lowercaseChar().toString() }
+        return when {
+            idx.size == 1 -> idx[0]
+            idx.size >= 3 -> idx[1]
+            r.last < w.length - 1 -> idx[1]                      // có phụ âm cuối: "hoàn", "tuấn"
+            plain in setOf("oa", "oe", "uy") -> idx[1]           // "hoà", "khoẻ", "thuý"
+            else -> idx[0]                                       // "nhậu", "mài"
         }
-        val res = if (nb == 'đ') 'đ' else withTone(nb, tone)
-        return if (up) res.uppercaseChar() else res
+    }
+
+    private fun toneIn(w: String): Int = w.firstNotNullOfOrNull { toneOf(it).takeIf { t -> t >= 0 } } ?: -1
+
+    /** Đặt dấu thanh [tone] (-1 = bỏ dấu) lên nguyên âm chính. */
+    fun setTone(w: String, tone: Int): String? {
+        val m = mainVowel(w)
+        if (m < 0) return null
+        val sb = StringBuilder()
+        w.forEachIndexed { i, c ->
+            val sh = if (isVowel(c)) shapeOf(c) else c
+            sb.append(if (i == m) withTone(sh, tone) else sh)
+        }
+        return sb.toString()
+    }
+
+    /** Đổi hình dạng chữ ở vị trí [i] (giữ dấu thanh, giữ hoa/thường). */
+    private fun reshape(w: String, i: Int, shapeLower: Char): String {
+        val c = w[i]
+        val n = withTone(cased(c, shapeLower), toneOf(c))
+        return w.substring(0, i) + n + w.substring(i + 1)
+    }
+
+    /**
+     * Telex: gõ phím [typed] sau tiếng [word]. Trả về tiếng mới, hoặc null = thêm chữ như bình thường.
+     * VD: "har"+? → "hả"; "nhaauj" → "nhậu"; "ddi" → "đi"; gõ lại phím dấu lần 2 thì bỏ dấu ("hả"+"r" → "har").
+     */
+    fun telex(word: String, typed: Char): String? {
+        if (word.isEmpty()) return null
+        val t = typed.lowercaseChar()
+        val ti = TONE_KEYS.indexOf(t)
+        if (ti >= 0) {
+            if (!looksVietnamese(word)) return null
+            return if (toneIn(word) == ti) setTone(word, -1)?.plus(typed) else setTone(word, ti)
+        }
+        if (t == 'z') return if (toneIn(word) >= 0) setTone(word, -1) else null
+        if (t == 'd') {
+            val f = word[0]
+            return if (f.lowercaseChar() == 'd' && word.drop(1).none { it.lowercaseChar() == 'd' } && (word.length == 1 || looksVietnamese(word)))
+                cased(f, 'đ') + word.substring(1) else null
+        }
+        if (!looksVietnamese(word)) return null
+        val r = cluster(word) ?: return null
+        if (t in "aeo") {
+            val m = r.lastOrNull { root(word[it]).lowercaseChar() == t } ?: return null
+            val hat = when (t) { 'a' -> 'â'; 'e' -> 'ê'; else -> 'ô' }
+            val sh = shapeOf(word[m]).lowercaseChar()
+            return if (sh == hat) reshape(word, m, t) + typed else reshape(word, m, hat)
+        }
+        if (t == 'w') {
+            val roots = r.map { root(word[it]).lowercaseChar() }
+            val k = roots.windowed(2).indexOfFirst { it == listOf('u', 'o') }
+            if (k >= 0) {
+                val i = r.first + k
+                if (shapeOf(word[i]).lowercaseChar() == 'ư' && shapeOf(word[i + 1]).lowercaseChar() == 'ơ')
+                    return reshape(reshape(word, i, 'u'), i + 1, 'o') + typed
+                return reshape(reshape(word, i, 'ư'), i + 1, 'ơ')
+            }
+            val m = r.lastOrNull { root(word[it]).lowercaseChar() in "uoa" } ?: return null
+            val target = when (root(word[m]).lowercaseChar()) { 'u' -> 'ư'; 'o' -> 'ơ'; else -> 'ă' }
+            val plainC = root(word[m]).lowercaseChar()
+            return if (shapeOf(word[m]).lowercaseChar() == target) reshape(word, m, plainC) + typed else reshape(word, m, target)
+        }
+        return null
+    }
+
+    /** Thanh cam cho tiếng [word]. null nếu tiếng chưa có nguyên âm (hoặc là "d" đứng đầu thì cho chọn đ). */
+    fun accentBar(word: String): AccentBar? {
+        if (word.isEmpty()) return null
+        val m = mainVowel(word)
+        if (m < 0) {
+            val f = word[0]
+            return if (root(f).lowercaseChar() == 'd')
+                AccentBar("Chữ \"${f}\" trong \"$word\"", listOf(cased(f, 'd'), cased(f, 'đ')), f, emptyList(), null) else null
+        }
+        val c = word[m]
+        val sh = shapeOf(c)
+        val r = root(c).lowercaseChar()
+        val shapes = when (r) { 'a' -> "aâă"; 'o' -> "oôơ"; 'e' -> "eê"; 'u' -> "uư"; else -> "$r" }.map { cased(c, it) }
+        val tones = (0..4).map { withTone(sh, it) }
+        val cur = toneOf(c).let { if (it < 0) null else tones[it] }
+        return AccentBar("Dấu cho chữ \"$r\" trong \"$word\"", shapes, sh, tones, cur)
+    }
+
+    /** Bấm một ô ở hàng hình dạng (a â ă / d đ). */
+    fun pickShape(word: String, shape: Char): String {
+        val m = mainVowel(word)
+        if (m < 0) return if (word.isNotEmpty()) shape + word.substring(1) else word
+        return reshape(word, m, shape.lowercaseChar())
+    }
+
+    /** Bấm một ô ở hàng dấu thanh. Bấm lại dấu đang có thì bỏ dấu. */
+    fun pickTone(word: String, toned: Char): String {
+        val t = toneOf(toned)
+        return setTone(word, if (toneIn(word) == t) -1 else t) ?: word
+    }
+
+    private fun match(orig: String, cand: String): String =
+        if (orig.firstOrNull()?.isUpperCase() == true) cand.replaceFirstChar { it.uppercaseChar() } else cand.lowercase()
+
+    /**
+     * Gợi ý có dấu cho tên gõ không dấu. Chỉ gợi ý khi chữ cuối cùng (chưa có dấu) có trong từ điển.
+     * VD "Co Tu Ban Banh" → full "Cô Tư Bán Bánh", alts ["Bành"].
+     */
+    fun suggest(name: String): NameSuggest? {
+        val words = name.split(' ')
+        val last = words.lastOrNull().orEmpty()
+        if (last.isEmpty() || hasMarks(last)) return null
+        val cands = DICT[last.lowercase()] ?: return null
+        val full = words.joinToString(" ") { w ->
+            if (w.isEmpty() || hasMarks(w)) w else DICT[w.lowercase()]?.first()?.let { match(w, it) } ?: w
+        }
+        val usedLast = match(last, cands.first())
+        val alts = cands.map { match(last, it) }.filter { it != usedLast }.take(2)
+        return if (full == name && alts.isEmpty()) null else NameSuggest(full.takeIf { it != name }, alts)
+    }
+
+    /**
+     * Từ điển nhỏ: chữ không dấu → các cách viết có dấu (hay gặp nhất đứng trước).
+     * Gồm xưng hô, thứ trong nhà, nghề / món hay ghi trong danh bạ, họ và tên phổ biến.
+     */
+    private val DICT: Map<String, List<String>> = buildMap {
+        fun p(k: String, vararg v: String) { put(k, v.toList()) }
+        // Xưng hô, người trong nhà
+        p("co", "Cô", "Cò", "Có"); p("chu", "Chú", "Chu"); p("bac", "Bác", "Bạc"); p("di", "Dì", "Đi")
+        p("cau", "Cậu", "Câu"); p("mo", "Mợ", "Mỡ"); p("thim", "Thím"); p("duong", "Dượng", "Dương", "Đường")
+        p("ong", "Ông"); p("ba", "Bà", "Ba", "Bá"); p("chi", "Chị", "Chi"); p("em", "Em"); p("con", "Con")
+        p("chau", "Cháu", "Châu"); p("me", "Mẹ", "Mè"); p("bo", "Bố", "Bò"); p("cha", "Cha"); p("noi", "Nội")
+        p("ngoai", "Ngoại"); p("thay", "Thầy"); p("vo", "Vợ", "Võ"); p("chong", "Chồng"); p("dau", "Dâu", "Đầu")
+        p("re", "Rể"); p("xom", "Xóm"); p("sep", "Sếp"); p("khach", "Khách"); p("ban", "Bán", "Bạn", "Bàn")
+        // Thứ trong nhà
+        p("hai", "Hai", "Hải"); p("tu", "Tư", "Tú"); p("nam", "Năm", "Nam"); p("sau", "Sáu", "Sau")
+        p("bay", "Bảy", "Bay"); p("tam", "Tám", "Tâm"); p("chin", "Chín"); p("muoi", "Mười", "Muối")
+        p("ut", "Út"); p("ca", "Cả", "Cá", "Cà"); p("lon", "Lớn"); p("nho", "Nhỏ")
+        // Nghề, cửa hàng, món
+        p("banh", "Bánh", "Bành"); p("mi", "Mì"); p("pho", "Phở", "Phố"); p("bun", "Bún"); p("com", "Cơm")
+        p("chao", "Cháo"); p("hu", "Hủ"); p("tieu", "Tiếu", "Tiêu"); p("xoi", "Xôi"); p("che", "Chè")
+        p("tra", "Trà"); p("sua", "Sữa", "Sửa"); p("xe", "Xe"); p("tho", "Thợ", "Thọ", "Thơ")
+        p("dien", "Điện", "Diện"); p("nuoc", "Nước"); p("may", "May", "Máy"); p("quan", "Quán", "Quân", "Quận")
+        p("tiem", "Tiệm"); p("tap", "Tạp"); p("hoa", "Hóa", "Hoa", "Hòa"); p("cho", "Chợ", "Cho")
+        p("nha", "Nhà"); p("thuoc", "Thuốc"); p("si", "Sĩ"); p("giao", "Giáo"); p("vien", "Viên")
+        p("cong", "Công"); p("ty", "Ty"); p("truong", "Trường", "Trưởng"); p("lop", "Lớp"); p("hoc", "Học")
+        p("nhau", "Nhậu"); p("bia", "Bia"); p("ruou", "Rượu"); p("toc", "Tóc"); p("hot", "Hớt"); p("cat", "Cắt")
+        p("giat", "Giặt"); p("ui", "Ủi"); p("ga", "Gà", "Ga"); p("vit", "Vịt"); p("heo", "Heo"); p("thit", "Thịt")
+        p("rau", "Rau"); p("trai", "Trái"); p("cay", "Cây"); p("hang", "Hàng", "Hằng"); p("bao", "Bảo", "Báo")
+        p("hiem", "Hiểm"); p("ngan", "Ngân", "Ngàn"); p("ke", "Kế"); p("toan", "Toàn", "Toán"); p("giam", "Giám")
+        p("doc", "Đốc"); p("nguoi", "Người"); p("quen", "Quen"); p("mua", "Mua", "Mưa"); p("o", "Ở")
+        p("cafe", "Cafe"); p("phe", "Phê"); p("van", "Văn", "Vân"); p("phong", "Phòng", "Phong")
+        p("chay", "Chạy"); p("grab", "Grab"); p("shipper", "Shipper"); p("ship", "Ship")
+        // Họ
+        p("nguyen", "Nguyễn"); p("tran", "Trần"); p("le", "Lê"); p("pham", "Phạm"); p("hoang", "Hoàng")
+        p("huynh", "Huỳnh"); p("dang", "Đặng"); p("bui", "Bùi"); p("do", "Đỗ"); p("ho", "Hồ", "Họ")
+        p("ngo", "Ngô"); p("ly", "Lý"); p("trinh", "Trinh", "Trịnh"); p("dinh", "Đinh", "Đình")
+        p("luong", "Lương"); p("lam", "Lâm"); p("phan", "Phan")
+        // Tên phổ biến
+        p("tuan", "Tuấn"); p("hung", "Hùng", "Hưng"); p("dung", "Dũng", "Dung"); p("duc", "Đức")
+        p("minh", "Minh"); p("quoc", "Quốc"); p("tien", "Tiến", "Tiên"); p("thanh", "Thành", "Thanh")
+        p("long", "Long"); p("phuc", "Phúc"); p("loc", "Lộc"); p("khanh", "Khánh"); p("huy", "Huy")
+        p("lan", "Lan"); p("huong", "Hương"); p("mai", "Mai"); p("linh", "Linh"); p("ngoc", "Ngọc")
+        p("thu", "Thu", "Thư"); p("ha", "Hà"); p("hanh", "Hạnh"); p("hien", "Hiền"); p("hue", "Huệ", "Huế")
+        p("nhung", "Nhung"); p("oanh", "Oanh"); p("phuong", "Phương"); p("quynh", "Quỳnh"); p("thao", "Thảo")
+        p("trang", "Trang"); p("tram", "Trâm"); p("uyen", "Uyên"); p("vy", "Vy"); p("yen", "Yến")
+        p("diep", "Diệp"); p("giang", "Giang"); p("han", "Hân"); p("kieu", "Kiều"); p("my", "My", "Mỹ")
+        p("nhi", "Nhi"); p("tuyet", "Tuyết"); p("xuan", "Xuân"); p("dao", "Đào"); p("cuc", "Cúc")
+        p("hong", "Hồng"); p("dat", "Đạt"); p("hieu", "Hiếu"); p("kiet", "Kiệt"); p("khoa", "Khoa")
+        p("nghia", "Nghĩa"); p("phat", "Phát"); p("quang", "Quang"); p("son", "Sơn"); p("tai", "Tài")
+        p("thang", "Thắng"); p("thinh", "Thịnh"); p("trung", "Trung"); p("vinh", "Vinh"); p("vu", "Vũ")
+        p("hau", "Hậu"); p("nhan", "Nhân"); p("tinh", "Tình", "Tính"); p("viet", "Việt"); p("hoan", "Hoàn")
+        p("cuong", "Cường"); p("luan", "Luân"); p("tri", "Trí"); p("thien", "Thiện", "Thiên"); p("an", "An", "Ân")
+        p("bich", "Bích"); p("cam", "Cẩm", "Cam"); p("chinh", "Chính", "Chinh"); p("duyen", "Duyên")
+        p("hao", "Hảo", "Hào"); p("hoai", "Hoài"); p("khai", "Khải"); p("man", "Mẫn"); p("nga", "Nga")
+        p("nguyet", "Nguyệt"); p("nhu", "Như"); p("quy", "Quý"); p("sang", "Sang"); p("tham", "Thắm")
+        p("thuy", "Thủy", "Thúy"); p("tuong", "Tường"); p("vang", "Vàng"); p("diem", "Diễm"); p("loan", "Loan")
+        p("tuyen", "Tuyền"); p("thuan", "Thuận"); p("thuong", "Thương"); p("binh", "Bình"); p("dong", "Đông")
     }
 }

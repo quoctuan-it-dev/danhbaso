@@ -44,8 +44,6 @@ import androidx.compose.material.icons.outlined.PhonelinkErase
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Usb
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.ContactPhone
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -403,8 +401,6 @@ private fun secIcon(i: SecItem): ImageVector {
         i.id == "root" -> if (ok) Icons.Outlined.MobileFriendly else Icons.Outlined.PhonelinkErase
         i.id == "lock" -> if (ok) Icons.Outlined.Lock else Icons.Outlined.LockOpen
         i.id.startsWith("a11y") -> if (ok) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility
-        i.id.startsWith("contacts") -> Icons.Outlined.ContactPhone
-        i.id.startsWith("overlay") -> Icons.Outlined.Layers
         i.id == "adb" -> Icons.Outlined.Usb
         i.id.startsWith("install") -> Icons.Outlined.InstallMobile
         i.id == "debugger" -> Icons.Outlined.BugReport
@@ -428,8 +424,6 @@ private fun neutralTitle(i: SecItem): String = when {
     i.id == "root" -> "Máy có bị root không"
     i.id == "lock" -> "Khóa màn hình"
     i.id.startsWith("a11y") -> "App lạ đọc màn hình"
-    i.id.startsWith("contacts") -> "App đọc danh bạ"
-    i.id.startsWith("overlay") -> "App vẽ đè màn hình"
     i.id == "adb" -> "Gỡ lỗi USB"
     i.id.startsWith("install") -> "App cài ứng dụng lạ"
     i.id == "debugger" -> "Công cụ gỡ lỗi"
@@ -443,8 +437,6 @@ private fun runningSubtitle(i: SecItem): String = when {
     i.id == "root" -> "Đang tìm dấu vết root…"
     i.id == "lock" -> "Đang hỏi Android về khóa máy…"
     i.id.startsWith("a11y") -> "Đang xem các app có quyền Trợ năng…"
-    i.id.startsWith("contacts") -> "Đang xem app nào được đọc danh bạ…"
-    i.id.startsWith("overlay") -> "Đang xem app nào được vẽ đè…"
     i.id == "adb" -> "Đang xem Gỡ lỗi USB…"
     i.id.startsWith("install") -> "Đang xem app nào được cài app lạ…"
     else -> "Đang kiểm tra…"
@@ -557,80 +549,88 @@ private fun SecList(items: List<SecItem>, shown: Int = items.size) {
 }
 
 /** [phase]: 0 = có kết quả, 1 = đang kiểm tra, 2 = chờ tới lượt. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SecRow(i: SecItem, phase: Int = 0) {
     val ctx = LocalContext.current
     val done = phase == 0
     val col = if (done) levelColor(i.level) else if (phase == 1) C.Green else C.Sub
     val act = if (done) i.settingsAction else null
-    Row(
+    Column(
         Modifier.fillMaxWidth()
             .alpha(if (phase == 2) 0.45f else 1f)
             .then(if (act != null) Modifier.clickable { runCatching { ctx.startActivity(Intent(act)) } } else Modifier)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 12.dp)
     ) {
-        Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                .background(Brush.linearGradient(listOf(col.copy(alpha = 0.12f), col.copy(alpha = 0.24f)))),
-            contentAlignment = Alignment.Center
-        ) { Icon(secIcon(if (done) i else i.copy(level = SecLevel.OK)), null, tint = col, modifier = Modifier.size(24.dp)) }
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
+        // Hàng trên: biểu tượng · tên mục · nhãn Đạt / Lưu ý (thẳng hàng)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(col.copy(alpha = 0.12f), col.copy(alpha = 0.24f)))),
+                contentAlignment = Alignment.Center
+            ) { Icon(secIcon(if (done) i else i.copy(level = SecLevel.OK)), null, tint = col, modifier = Modifier.size(21.dp)) }
+            Spacer(Modifier.width(11.dp))
             val title = when {
                 !done -> neutralTitle(i)
                 i.id == "sig" && i.level == SecLevel.OK -> "App chính chủ"
                 else -> i.title
             }
-            Text(title, color = C.Text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = C.Text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.13f)).padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                when (phase) {
+                    1 -> androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp), color = col, strokeWidth = 2.dp, trackColor = col.copy(alpha = 0.2f)
+                    )
+                    0 -> Box(Modifier.size(7.dp).glow(CircleShape, 6.dp, col).clip(CircleShape).background(col))
+                    else -> {}
+                }
+                if (phase != 2) Spacer(Modifier.width(5.dp))
+                Text(
+                    when (phase) {
+                        1 -> "Đang xem"
+                        2 -> "Chờ"
+                        else -> when (i.level) { SecLevel.OK -> "Đạt"; SecLevel.WARN -> "Lưu ý"; SecLevel.DANGER -> "Nguy hiểm" }
+                    },
+                    color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+            }
+        }
+        // Phần dưới: lời giải thích dùng hết bề ngang (thụt vào bằng biểu tượng)
+        Column(Modifier.padding(start = 49.dp)) {
             val sub = when (phase) {
                 1 -> runningSubtitle(i)
                 2 -> "Chờ kiểm tra"
                 else -> i.detail.ifEmpty { if (i.level == SecLevel.OK) okSubtitle(i) else "" }
             }
-            if (sub.isNotEmpty()) Text(sub, color = C.Sub2, fontSize = 12.5.sp)
-            if (act != null) Text("Bấm để mở Cài đặt ›", color = col, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-            // Các app liên quan: bấm vào tên để mở đúng trang Cài đặt mà tắt quyền
+            if (sub.isNotEmpty()) Text(sub, color = C.Sub2, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
+            if (act != null) Text("Bấm để mở Cài đặt ›", color = col, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp))
+            // Các app liên quan: lưới 2 cột đều nhau, bấm tên để mở đúng trang Cài đặt mà tắt quyền
             val related = if (done) SecurityExtra.appsFor(i.id) else emptyList()
             if (related.isNotEmpty()) {
-                androidx.compose.foundation.layout.FlowRow(
-                    Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    related.forEach { a ->
-                        Text(
-                            a.label + " ›", color = col, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.12f))
-                                .clickable { runCatching { ctx.startActivity(SecurityExtra.settingsIntent(i.id, a.pkg)) } }
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        )
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    related.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { a ->
+                                Box(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.12f))
+                                        .clickable { runCatching { ctx.startActivity(SecurityExtra.settingsIntent(i.id, a.pkg)) } }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        a.label + " ›", color = col, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.13f)).padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            when (phase) {
-                1 -> androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp), color = col, strokeWidth = 2.dp, trackColor = col.copy(alpha = 0.2f)
-                )
-                0 -> Box(Modifier.size(7.dp).glow(CircleShape, 6.dp, col).clip(CircleShape).background(col))
-                else -> {}
-            }
-            if (phase != 2) Spacer(Modifier.width(5.dp))
-            Text(
-                when (phase) {
-                    1 -> "Đang xem"
-                    2 -> "Chờ"
-                    else -> when (i.level) { SecLevel.OK -> "Đạt"; SecLevel.WARN -> "Lưu ý"; SecLevel.DANGER -> "Nguy hiểm" }
-                },
-                color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold
-            )
         }
     }
 }

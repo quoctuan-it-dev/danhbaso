@@ -110,17 +110,28 @@ fun EditContactScreen(
     var shiftOn by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = field != 0) { field = 0 }
 
-    /** Gõ một chữ vào ô Tên: tự viết hoa đầu từ, Telex đơn giản (aa → â, dd → đ…). */
+    // Đầu tên hoặc ngay sau dấu cách: bàn phím tự hiện chữ IN HOA
+    val autoCap = name.isEmpty() || name.endsWith(' ')
+    val prefix = name.substring(0, name.lastIndexOf(' ') + 1)   // phần trước tiếng đang gõ
+    val curWord = name.substring(prefix.length)
+
+    /**
+     * Gõ một chữ vào ô Tên.
+     * 1. Dấu cách: thêm vào, lần gõ sau tự viết hoa.
+     * 2. Chữ: viết hoa nếu đầu tiếng hoặc đang bấm ⇧; rồi thử Telex trên tiếng đang gõ
+     *    (VD "nhau"+"j" → "nhạu"); không phải phím Telex thì thêm chữ như thường.
+     */
     fun typeName(c: Char) {
-        val last = name.lastOrNull()
-        if (c != ' ' && last != null) {
-            VnInput.telex(last, c)?.let { name = name.dropLast(1) + it; return }
-        }
-        val capNow = shiftOn || name.isEmpty() || last == ' '
-        name += if (capNow && c.isLetter()) c.uppercaseChar() else c
+        if (c == ' ') { if (name.isNotEmpty() && !name.endsWith(' ')) name += ' '; shiftOn = false; return }
+        val ch = if (shiftOn || autoCap) c.uppercaseChar() else c
+        val telexed = VnInput.telex(curWord, ch)
+        name = if (telexed != null) prefix + telexed else name + ch
         shiftOn = false
     }
-    val nameAccents = if (field == 1) name.lastOrNull()?.let { VnInput.options(it) } ?: emptyList() else emptyList()
+    // Thanh trên bàn phím: có gợi ý cả tên thì hiện gợi ý, không thì hiện thanh cam chọn dấu
+    val nameSuggest = if (field == 1) VnInput.suggest(name) else null
+    val nameChips = nameSuggest?.let { listOfNotNull(it.full) + it.alts } ?: emptyList()
+    val accentBar = if (field == 1 && nameSuggest == null) VnInput.accentBar(curWord) else null
 
     // Lưu số mới mà tên đã có trong danh bạ → hỏi lại cho chắc
     var dup by remember { mutableStateOf<ContactItem?>(null) }
@@ -195,7 +206,7 @@ fun EditContactScreen(
             if (appKb) {
                 KbField(name, "Tên", focused = field == 1, onClick = { field = 1 }, label = "Tên", modifier = Modifier.fillMaxWidth())
                 KbField(
-                    PhoneUtil.pretty(phone).ifEmpty { phone }, "Số điện thoại", focused = field == 2, onClick = { field = 2 },
+                    if (phone.isEmpty()) "" else PhoneUtil.pretty(phone), "Số điện thoại", focused = field == 2, onClick = { field = 2 },
                     label = "Số điện thoại", modifier = Modifier.fillMaxWidth()
                 )
             } else {
@@ -249,8 +260,16 @@ fun EditContactScreen(
                 scale = data.kbScale, mode = nameMode, onMode = { nameMode = it },
                 onKey = { typeName(it) }, onBackspace = { name = name.dropLast(1) }, onClear = { name = "" },
                 onDone = { field = 0 }, doneLabel = "Xong",
-                accents = nameAccents, onAccent = { ch -> name = name.dropLast(1) + ch },
-                showShift = true, upper = shiftOn, onShift = { shiftOn = !shiftOn },
+                accent = accentBar,
+                onShape = { ch -> name = prefix + VnInput.pickShape(curWord, ch) },
+                onTone = { ch -> name = prefix + VnInput.pickTone(curWord, ch) },
+                suggestions = nameChips, firstIsMain = nameSuggest?.full != null,
+                onSuggestion = { i ->
+                    val ns = nameSuggest
+                    if (ns != null) name = if (i == 0 && ns.full != null) ns.full
+                    else prefix + nameChips.getOrElse(i) { curWord }
+                },
+                showShift = true, upper = shiftOn || autoCap, onShift = { shiftOn = !shiftOn },
             ) else AppKeyboard(
                 scale = data.kbScale, mode = KbMode.NUMBERS, onMode = {},
                 onKey = { c -> if (c != '+' || phone.isEmpty()) phone += c },

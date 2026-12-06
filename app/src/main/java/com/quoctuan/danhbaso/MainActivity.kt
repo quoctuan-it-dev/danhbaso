@@ -8,6 +8,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -345,7 +348,12 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
                     }
                   }
                 }
-                if (!(tab == Tab.CONTACTS && contactsSearching)) {
+                // Thanh dưới: thu lại mượt khi đang tìm trong Danh bạ
+                AnimatedVisibility(
+                    visible = !(tab == Tab.CONTACTS && contactsSearching),
+                    enter = expandVertically(tween(260)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(tween(240)) + fadeOut(tween(180)),
+                ) {
                     BottomBar(tab, onSelect = { t -> if (t == Tab.CONTACTS) focusSearch = false; tab = t })
                 }
             }

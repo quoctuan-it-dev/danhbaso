@@ -15,7 +15,8 @@ data class SecApp(val pkg: String, val label: String)
 /**
  * Các kiểm tra bảo mật thêm (v1.4.7). Tách riêng khỏi SecurityCheck.kt vì file đó có mã con dấu của bạn.
  *
- * Luồng dữ liệu: [run] gọi SecurityCheck.run (4 mục cũ) rồi nối thêm 4 mục mới ở đây.
+ * Luồng dữ liệu: [run] gọi SecurityCheck.run (4 mục cũ) rồi nối thêm 2 mục mới ở đây.
+ * v1.4.8 bỏ "app đọc danh bạ" (Android đã tự hỏi quyền) và "app vẽ đè" (Danh bạ số đã tự ẩn lớp phủ).
  * Danh sách app của từng mục được giữ trong [appsFor] để màn hình vẽ thành nút bấm.
  * Mọi thứ chạy trên máy, KHÔNG dùng mạng. App chỉ phát hiện và mở đúng trang Cài đặt;
  * Android không cho app này tự tắt quyền của app khác.
@@ -27,7 +28,7 @@ object SecurityExtra {
 
     fun appsFor(id: String): List<SecApp> = apps[id].orEmpty()
 
-    /** Kiểm tra đầy đủ: 4 mục cũ + 4 mục mới. */
+    /** Kiểm tra đầy đủ: 4 mục cũ + 2 mục mới (Gỡ lỗi USB, app cài ứng dụng lạ). */
     fun run(ctx: Context): SecReport {
         val base = SecurityCheck.run(ctx)
         val extra = runCatching { extra(ctx) }.getOrDefault(emptyList())
@@ -48,36 +49,7 @@ object SecurityExtra {
         val items = ArrayList<SecItem>()
         val launchable = launchableApps(ctx)
 
-        // 1) App (không phải của hệ thống) đang được đọc danh bạ
-        val readers = launchable.filter { (pkg, info) ->
-            !isSystem(info) && pm.checkPermission(Manifest.permission.READ_CONTACTS, pkg) == PackageManager.PERMISSION_GRANTED
-        }.map { SecApp(it.first, label(pm, it.second)) }.sortedBy { it.label.lowercase() }
-        items += if (readers.isEmpty()) SecItem("contacts", SecLevel.OK, "Không có app lạ đọc danh bạ", "")
-        else {
-            val id = "contacts:" + readers.joinToString(",") { it.pkg }.hashCode()
-            apps[id] = readers
-            SecItem(
-                id, SecLevel.WARN, "${readers.size} app đang được đọc danh bạ",
-                "Các app này tự đọc danh bạ của máy, không qua Danh bạ số. App nào không cần thì bấm vào để tắt quyền Danh bạ."
-            )
-        }
-
-        // 2) App được vẽ đè lên màn hình (hiển thị trên ứng dụng khác)
-        val overlays = launchable.filter { (pkg, info) ->
-            !isSystem(info) && requests(pm, pkg, Manifest.permission.SYSTEM_ALERT_WINDOW) &&
-                opAllowed(ctx, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, info.uid, pkg)
-        }.map { SecApp(it.first, label(pm, it.second)) }.sortedBy { it.label.lowercase() }
-        items += if (overlays.isEmpty()) SecItem("overlay", SecLevel.OK, "Không có app vẽ đè lên màn hình", "")
-        else {
-            val id = "overlay:" + overlays.joinToString(",") { it.pkg }.hashCode()
-            apps[id] = overlays
-            SecItem(
-                id, SecLevel.WARN, "${overlays.size} app được vẽ đè lên màn hình",
-                "App lạ có thể phủ lớp trong suốt để lừa bấm nhầm. Danh bạ số đã tự ẩn lớp phủ khi đang mở."
-            )
-        }
-
-        // 3) Gỡ lỗi USB
+        // 1) Gỡ lỗi USB
         val adb = runCatching { Settings.Global.getInt(ctx.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1 }.getOrDefault(false)
         items += if (adb) SecItem(
             "adb", SecLevel.WARN, "Đang bật Gỡ lỗi USB",
@@ -85,7 +57,7 @@ object SecurityExtra {
             Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
         ) else SecItem("adb", SecLevel.OK, "Gỡ lỗi USB đang tắt", "")
 
-        // 4) App được phép cài ứng dụng ngoài CH Play
+        // 2) App được phép cài ứng dụng ngoài CH Play
         val installers = launchable.filter { (pkg, info) ->
             pkg !in TRUSTED_INSTALLERS && requests(pm, pkg, Manifest.permission.REQUEST_INSTALL_PACKAGES) &&
                 opAllowed(ctx, "android:request_install_packages", info.uid, pkg)
@@ -117,9 +89,6 @@ object SecurityExtra {
             .map { it.packageName to it }
     }
 
-    private fun isSystem(info: ApplicationInfo) =
-        info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-
     private fun label(pm: PackageManager, info: ApplicationInfo): String =
         runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
 
@@ -144,7 +113,6 @@ object SecurityExtra {
     fun settingsIntent(itemId: String, pkg: String): Intent {
         val uri = android.net.Uri.fromParts("package", pkg, null)
         return when {
-            itemId.startsWith("overlay:") -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri)
             itemId.startsWith("install:") -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
