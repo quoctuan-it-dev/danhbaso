@@ -34,7 +34,7 @@ class GroupsRepo(private val context: Context) {
                 if (title.isNotEmpty() && !title.equals("Starred in Android", ignoreCase = true)) list += GroupInfo(c.getLong(0), title)
             }
         }
-        val collator = java.text.Collator.getInstance(java.util.Locale("vi"))
+        val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
         list.sortedWith { a, b -> collator.compare(a.title, b.title) }
     } catch (e: Exception) {
         emptyList()

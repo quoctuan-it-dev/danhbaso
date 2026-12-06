@@ -69,7 +69,6 @@ fun EditContactScreen(
     prefillNumber: String?,
     onClose: () -> Unit,
     onSaved: () -> Unit,
-    onPickAccount: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()

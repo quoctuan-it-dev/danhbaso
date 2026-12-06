@@ -17,8 +17,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Mỗi lần phát hành bản mới: tăng versionCode lên 1 và đổi versionName (1.0 -> 1.1 ...)
-        versionCode = 33
-        versionName = "1.4.6"
+        versionCode = 34
+        versionName = "1.4.7"
         // Ngày phát hành = ngày build file APK (tự động, không cần sửa tay)
         buildConfigField(
             "String", "RELEASE_DATE",

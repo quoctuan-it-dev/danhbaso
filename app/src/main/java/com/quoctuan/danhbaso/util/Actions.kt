@@ -157,13 +157,4 @@ object Actions {
         toast(ctx, "Máy chưa có app Google Drive – chọn nơi lưu khác")
         start(ctx, Intent.createChooser(send, "Lưu file sao lưu vào…"), "Không chia sẻ được file")
     }
-
-    fun shareFile(ctx: Context, uri: Uri) {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        start(ctx, Intent.createChooser(send, "Lưu file sao lưu vào…"), "Không chia sẻ được file")
-    }
 }

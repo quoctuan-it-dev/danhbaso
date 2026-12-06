@@ -28,7 +28,6 @@ object CallNotifier {
     const val EXTRA_DO = "do"
 
     private fun channels(ctx: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CH_IN) == null) {
             nm.createNotificationChannel(

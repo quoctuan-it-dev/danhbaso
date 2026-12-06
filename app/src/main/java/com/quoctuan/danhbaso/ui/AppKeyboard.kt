@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +49,7 @@ import java.text.Normalizer
 /**
  * Bàn phím riêng của app (dùng cho ô tìm kiếm và ô lưu số).
  *
- * Luồng dữ liệu: bấm phím → hàm [onKey] / [onBackspace] của màn đang dùng nhận chữ và tự sửa ô của nó.
+ * Luồng dữ liệu: bấm phím → hàm `onKey` / `onBackspace` của màn đang dùng nhận chữ và tự sửa ô của nó.
  * Bàn phím không giữ chữ, chỉ báo "vừa bấm phím gì".
  */
 enum class KbMode { LETTERS, NUMBERS }
@@ -197,7 +196,6 @@ private fun TabPill(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 /** Một phím: bo tròn, viền xanh phát sáng giống bàn phím gọi; bấm thì sáng lên và rung nhẹ. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowScope.Key(
     h: Dp, weight: Float, onClick: () -> Unit, onLong: (() -> Unit)? = null, on: Boolean = false,
@@ -268,14 +266,14 @@ object VnInput {
         val lower = c.lowercaseChar()
         val r = root(lower)
         val out = ArrayList<Char>()
-        when {
-            r in "aeiouy" -> {
+        when (r) {
+            in "aeiouy" -> {
                 val b = stripTone(lower)
                 TONES.forEach { t -> out += nfc("$b$t").first() }
                 val shapes = when (r) { 'a' -> "aâă"; 'o' -> "oôơ"; 'e' -> "eê"; 'u' -> "uư"; else -> "" }
                 shapes.filter { it != b }.forEach { out += it }
             }
-            r == 'd' -> out += if (lower == 'đ') 'd' else 'đ'
+            'd' -> out += if (lower == 'đ') 'd' else 'đ'
         }
         return out.map { if (up) it.uppercaseChar() else it }
     }

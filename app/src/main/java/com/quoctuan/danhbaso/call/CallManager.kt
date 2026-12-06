@@ -80,7 +80,7 @@ object CallManager {
         val active = calls.firstOrNull { state(it) == Call.STATE_ACTIVE }
         val held = calls.firstOrNull { state(it) == Call.STATE_HOLDING }
         if (held != null) {
-            if (active != null) active.hold()
+            active?.hold()
             held.unhold()
         }
     }

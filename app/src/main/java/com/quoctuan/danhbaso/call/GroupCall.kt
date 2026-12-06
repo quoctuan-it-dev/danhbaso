@@ -1,6 +1,8 @@
 package com.quoctuan.danhbaso.call
 
 import android.Manifest
+import android.annotation.SuppressLint
+import androidx.compose.runtime.mutableLongStateOf
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -35,7 +37,7 @@ object GroupCall {
     class Member(val name: String, val number: String) {
         var status by mutableStateOf(St.WAIT)
         /** Lúc bắt đầu đổ chuông (để hiện "Đổ chuông 0:12"). */
-        var ringSince by mutableStateOf(0L)
+        var ringSince by mutableLongStateOf(0L)
         internal var call: Call? = null
         val key: String = PhoneUtil.key(number)
     }
@@ -53,6 +55,8 @@ object GroupCall {
     var notice by mutableStateOf<String?>(null)
         private set
 
+    // Chỉ giữ applicationContext (sống cùng app) nên không rò bộ nhớ
+    @SuppressLint("StaticFieldLeak")
     private var appCtx: Context? = null
     private var dialing: Member? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -277,11 +281,5 @@ object GroupCall {
         } catch (e: Exception) {
             // Nhà mạng không cho gộp – vẫn giữ 2 cuộc, người dùng bấm "Đổi" để nói từng người
         }
-    }
-
-    /** Tên hiển thị cho một số (nếu có trong nhóm). */
-    fun nameFor(number: String): String? {
-        val k = PhoneUtil.key(number)
-        return members.firstOrNull { it.key == k }?.name
     }
 }

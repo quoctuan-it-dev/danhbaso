@@ -54,7 +54,7 @@ object BackupCrypto {
         val version = buf.get()
         if (version != VERSION) throw BadFileException()
         val iterations = buf.getInt()
-        if (iterations < 100_000 || iterations > 10_000_000) throw BadFileException()
+        if (iterations !in 100_000..10_000_000) throw BadFileException()
         val salt = ByteArray(SALT_LEN).also { buf.get(it) }
         val iv = ByteArray(IV_LEN).also { buf.get(it) }
         val header = data.copyOfRange(0, HEADER_LEN)

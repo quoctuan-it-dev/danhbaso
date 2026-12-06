@@ -1,6 +1,7 @@
 package com.quoctuan.danhbaso.ui
 
 import android.content.Intent
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -41,6 +42,10 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MobileFriendly
 import androidx.compose.material.icons.outlined.PhonelinkErase
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.InstallMobile
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.ContactPhone
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -78,7 +83,7 @@ import com.quoctuan.danhbaso.data.AppData
 import com.quoctuan.danhbaso.data.SecItem
 import com.quoctuan.danhbaso.data.SecLevel
 import com.quoctuan.danhbaso.data.SecReport
-import com.quoctuan.danhbaso.data.SecurityCheck
+import com.quoctuan.danhbaso.data.SecurityExtra
 import com.quoctuan.danhbaso.util.Actions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -98,14 +103,14 @@ fun SecurityGate(data: AppData, onPass: () -> Unit) {
     var safeShown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val started = System.currentTimeMillis()
-        val r = withContext(Dispatchers.IO) { SecurityCheck.run(ctxApp) }
+        val r = withContext(Dispatchers.IO) { SecurityExtra.run(ctxApp) }
         val wait = 600 - (System.currentTimeMillis() - started)
-        if (wait > 0) delay(wait)
+        if (wait > 0) delay(wait.milliseconds)
         report = r
         val ignored = data.prefs.ignoredSecurity
         if (r.danger.isEmpty() && r.warnings.none { it.id !in ignored }) {
             safeShown = true
-            delay(900)
+            delay(900.milliseconds)
             onPass()
         }
     }
@@ -117,7 +122,7 @@ fun SecurityGate(data: AppData, onPass: () -> Unit) {
         else -> WarningScreen(
             items = r.warnings.filter { it.id !in data.prefs.ignoredSecurity },
             onContinue = { ignoreIds ->
-                if (ignoreIds.isNotEmpty()) data.prefs.ignoredSecurity = data.prefs.ignoredSecurity + ignoreIds
+                if (ignoreIds.isNotEmpty()) data.prefs.ignoredSecurity += ignoreIds
                 onPass()
             }
         )
@@ -305,14 +310,14 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
         shown = 0
         job = scope.launch {
             // Kiểm tra THẬT mỗi lần bấm (không dùng lại kết quả cũ)
-            val r = withContext(Dispatchers.IO) { SecurityCheck.run(ctx) }
+            val r = withContext(Dispatchers.IO) { SecurityExtra.run(ctx) }
             report = r
             // Hiện từng mục một: mỗi mục giữ vòng quay một chút để mắt kịp theo dõi
             for (i in r.items.indices) {
-                delay(450)
+                delay(300.milliseconds)
                 shown = i + 1
             }
-            delay(250)
+            delay(250.milliseconds)
             checkedAt = System.currentTimeMillis()
             scanning = false
         }
@@ -398,6 +403,10 @@ private fun secIcon(i: SecItem): ImageVector {
         i.id == "root" -> if (ok) Icons.Outlined.MobileFriendly else Icons.Outlined.PhonelinkErase
         i.id == "lock" -> if (ok) Icons.Outlined.Lock else Icons.Outlined.LockOpen
         i.id.startsWith("a11y") -> if (ok) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility
+        i.id.startsWith("contacts") -> Icons.Outlined.ContactPhone
+        i.id.startsWith("overlay") -> Icons.Outlined.Layers
+        i.id == "adb" -> Icons.Outlined.Usb
+        i.id.startsWith("install") -> Icons.Outlined.InstallMobile
         i.id == "debugger" -> Icons.Outlined.BugReport
         i.id.startsWith("patch") -> Icons.Outlined.SystemUpdate
         else -> Icons.Outlined.Shield
@@ -419,6 +428,10 @@ private fun neutralTitle(i: SecItem): String = when {
     i.id == "root" -> "Máy có bị root không"
     i.id == "lock" -> "Khóa màn hình"
     i.id.startsWith("a11y") -> "App lạ đọc màn hình"
+    i.id.startsWith("contacts") -> "App đọc danh bạ"
+    i.id.startsWith("overlay") -> "App vẽ đè màn hình"
+    i.id == "adb" -> "Gỡ lỗi USB"
+    i.id.startsWith("install") -> "App cài ứng dụng lạ"
     i.id == "debugger" -> "Công cụ gỡ lỗi"
     i.id.startsWith("patch") -> "Bản vá bảo mật"
     else -> i.title
@@ -430,6 +443,10 @@ private fun runningSubtitle(i: SecItem): String = when {
     i.id == "root" -> "Đang tìm dấu vết root…"
     i.id == "lock" -> "Đang hỏi Android về khóa máy…"
     i.id.startsWith("a11y") -> "Đang xem các app có quyền Trợ năng…"
+    i.id.startsWith("contacts") -> "Đang xem app nào được đọc danh bạ…"
+    i.id.startsWith("overlay") -> "Đang xem app nào được vẽ đè…"
+    i.id == "adb" -> "Đang xem Gỡ lỗi USB…"
+    i.id.startsWith("install") -> "Đang xem app nào được cài app lạ…"
     else -> "Đang kiểm tra…"
 }
 
@@ -540,6 +557,7 @@ private fun SecList(items: List<SecItem>, shown: Int = items.size) {
 }
 
 /** [phase]: 0 = có kết quả, 1 = đang kiểm tra, 2 = chờ tới lượt. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SecRow(i: SecItem, phase: Int = 0) {
     val ctx = LocalContext.current
@@ -573,6 +591,24 @@ private fun SecRow(i: SecItem, phase: Int = 0) {
             }
             if (sub.isNotEmpty()) Text(sub, color = C.Sub2, fontSize = 12.5.sp)
             if (act != null) Text("Bấm để mở Cài đặt ›", color = col, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+            // Các app liên quan: bấm vào tên để mở đúng trang Cài đặt mà tắt quyền
+            val related = if (done) SecurityExtra.appsFor(i.id) else emptyList()
+            if (related.isNotEmpty()) {
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    related.forEach { a ->
+                        Text(
+                            a.label + " ›", color = col, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.12f))
+                                .clickable { runCatching { ctx.startActivity(SecurityExtra.settingsIntent(i.id, a.pkg)) } }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         Row(

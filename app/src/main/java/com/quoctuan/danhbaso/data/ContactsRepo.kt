@@ -139,7 +139,7 @@ class ContactsRepo(private val context: Context) {
                 simName = r.name.trim().ifBlank { null },
             )
         }
-        val collator = Collator.getInstance(Locale("vi", "VN"))
+        val collator = Collator.getInstance(Locale.forLanguageTag("vi-VN"))
         return result.sortedWith { a, b -> collator.compare(a.name, b.name) }
     }
 
@@ -250,7 +250,6 @@ class ContactsRepo(private val context: Context) {
         false
     }
 
-    /** Đổi tên và số (số cũ [oldNumber] được thay bằng [newNumber]) ở mọi bản của người này. */
     /** Xóa một số điện thoại khỏi liên hệ (mọi bản ghi Gmail / máy của người đó). */
     fun removePhone(contactId: Long, number: String): Boolean = try {
         val key = PhoneUtil.key(number)

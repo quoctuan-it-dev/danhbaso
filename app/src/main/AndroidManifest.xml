@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Bảo mật: ẩn lớp phủ của app lạ khi đang mở Danh bạ số (Android 12+) -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
     <!-- BẢO MẬT: app KHÔNG có quyền Internet. Dòng dưới đảm bảo không thư viện nào tự thêm quyền này. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
@@ -30,6 +32,12 @@
         <!-- Để đọc tên các app đang bật Trợ năng (kiểm tra bảo mật) -->
         <intent>
             <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent>
+        <!-- Để liệt kê app nào được đọc danh bạ / vẽ đè / cài app lạ (kiểm tra bảo mật).
+             Chỉ thấy các app có biểu tượng trên màn hình, không xin quyền xem mọi app. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

@@ -42,7 +42,7 @@ class CallLogRepo(private val context: Context) {
             for (e in calls) {
                 val k = PhoneUtil.key(e.number).ifEmpty { "hidden" }
                 val g = map[k]
-                map[k] = if (g == null) CallGroup(k, e.number, e, 1) else g.copy(count = g.count + 1)
+                map[k] = g?.copy(count = g.count + 1) ?: CallGroup(k, e.number, e, 1)
             }
             return map.values.toList()
         }

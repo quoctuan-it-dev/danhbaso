@@ -1,6 +1,12 @@
 package com.quoctuan.danhbaso.call
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -146,25 +152,25 @@ internal fun IncomingContent(
         Spacer(Modifier.height(12.dp))
         // Hướng dẫn 1 dòng (cỡ chữ theo ☰ → Cỡ chữ của app)
         val hint = when (dragging) {
-            1 -> androidx.compose.ui.text.AnnotatedString("Thả tay để nghe máy")
-            -1 -> androidx.compose.ui.text.AnnotatedString("Thả tay để từ chối")
-            else -> androidx.compose.ui.text.buildAnnotatedString {
+            1 -> AnnotatedString("Thả tay để nghe máy")
+            -1 -> AnnotatedString("Thả tay để từ chối")
+            else -> buildAnnotatedString {
                 append("Kéo vào giữa: ")
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = GREEN_A, fontWeight = FontWeight.Bold)); append("xanh"); pop()
+                pushStyle(SpanStyle(color = GREEN_A, fontWeight = FontWeight.Bold)); append("xanh"); pop()
                 append(" để nghe · ")
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = RED_A, fontWeight = FontWeight.Bold)); append("đỏ"); pop()
+                pushStyle(SpanStyle(color = RED_A, fontWeight = FontWeight.Bold)); append("đỏ"); pop()
                 append(" để từ chối")
             }
         }
         // Luôn 1 dòng: chữ to quá thì tự thu nhỏ cho vừa (không bị "…")
-        androidx.compose.foundation.text.BasicText(
+        BasicText(
             hint,
-            style = androidx.compose.ui.text.TextStyle(
+            style = TextStyle(
                 color = when (dragging) { 1 -> MINT; -1 -> RED_A; else -> Color.White.copy(alpha = 0.8f) },
                 textAlign = TextAlign.Center
             ),
             maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.5.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.5.sp),
         )
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -482,10 +488,10 @@ internal fun GroupCallContent(
                         .clickable(onClick = onSkip),
                     contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.foundation.text.BasicText(
+                    BasicText(
                         if (waitingOne != null) "Bỏ qua, nói tiếp với ${waitingOne.name}" else "Bỏ qua, nói tiếp",
-                        style = androidx.compose.ui.text.TextStyle(color = Color(0xFF3A2200), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center),
-                        maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp),
+                        style = TextStyle(color = Color(0xFF3A2200), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center),
+                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp),
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                 }
@@ -617,11 +623,11 @@ internal fun GlassChip(icon: ImageVector, label: String, onClick: () -> Unit) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         // Luôn 1 dòng, chữ tự thu nhỏ nếu chật
-        androidx.compose.foundation.text.BasicText(
+        BasicText(
             label,
-            style = androidx.compose.ui.text.TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold),
+            style = TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold),
             maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp),
         )
     }
 }
@@ -746,7 +752,7 @@ internal fun NoteSheet(
                     if (name.isEmpty()) Text("VD: Chú Năm sửa điện", color = Color.White.copy(alpha = 0.35f), fontSize = 17.sp)
                     androidx.compose.foundation.text.BasicTextField(
                         value = name, onValueChange = { name = it }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 17.sp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 17.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MINT),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -879,7 +885,7 @@ internal fun InCallContactsSheet(
                 if (query.isEmpty()) Text("Tìm tên hoặc số…", color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp)
                 androidx.compose.foundation.text.BasicTextField(
                     value = query, onValueChange = { query = it; picked = null }, singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MINT), modifier = Modifier.fillMaxWidth()
                 )
             }

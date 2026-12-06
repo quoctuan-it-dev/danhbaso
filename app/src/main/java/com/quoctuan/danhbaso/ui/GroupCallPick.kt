@@ -1,6 +1,7 @@
 package com.quoctuan.danhbaso.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,7 +99,7 @@ fun GroupCallPickScreen(data: AppData, preselect: List<Long>, title: String?, on
     var showSave by remember { mutableStateOf(false) }
     // Dòng kết quả hiện trong trang (không dùng hộp Toast đen)
     var result by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(result) { if (result != null) { delay(4500); result = null } }
+    LaunchedEffect(result) { if (result != null) { delay(4500.milliseconds); result = null } }
 
     val family: GroupInfo? = data.groups.firstOrNull { isFamily(it.title) }
     fun membersOf(g: GroupInfo?): List<ContactItem> {
@@ -204,7 +205,7 @@ fun GroupCallPickScreen(data: AppData, preselect: List<Long>, title: String?, on
                 }
             }
             if (!familyMode) {
-                item { SectionLabel("NHÓM CỦA BẠN") }
+                item { SectionLabel() }
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
@@ -394,8 +395,8 @@ fun GroupCallPickScreen(data: AppData, preselect: List<Long>, title: String?, on
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text, color = C.Sub2, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+private fun SectionLabel() {
+    Text("NHÓM CỦA BẠN", color = C.Sub2, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
         modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
 }
 

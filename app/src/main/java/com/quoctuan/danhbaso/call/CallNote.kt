@@ -87,11 +87,9 @@ object CallNote {
     fun remindIfPending(ctx: Context) {
         val num = pending ?: return
         pending = null
-        if (Build.VERSION.SDK_INT >= 26) {
-            val nm = ctx.getSystemService(NotificationManager::class.java)
-            if (nm?.getNotificationChannel(CH) == null) {
-                nm?.createNotificationChannel(NotificationChannel(CH, "Số ghi lúc gọi", NotificationManager.IMPORTANCE_DEFAULT))
-            }
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm?.getNotificationChannel(CH) == null) {
+            nm?.createNotificationChannel(NotificationChannel(CH, "Số ghi lúc gọi", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(
             ctx, 7, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null)).setClass(ctx, MainActivity::class.java)

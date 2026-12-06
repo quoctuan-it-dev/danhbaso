@@ -1,6 +1,8 @@
 package com.quoctuan.danhbaso.call
 
 import android.content.Intent
+import androidx.core.net.toUri
+import kotlin.time.Duration.Companion.milliseconds
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -70,6 +72,8 @@ class CallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         showOnLockScreen()
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        else window.decorView.filterTouchesWhenObscured = true
         enableEdgeToEdge()
         handle(intent)
         // Theo ☰ → Cỡ chữ của app
@@ -79,7 +83,8 @@ class CallActivity : ComponentActivity() {
         setContent {
             val d = LocalDensity.current
             // Theo ☰ → Cỡ hiển thị của app
-            val k = com.quoctuan.danhbaso.data.displayFactor(scaleMode, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+            val widthDp = with(d) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+            val k = com.quoctuan.danhbaso.data.displayFactor(scaleMode, widthDp)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale * factor)
             ) { CallRoot(onClose = { finish() }) }
@@ -124,7 +129,7 @@ private fun CallRoot(onClose: () -> Unit) {
     // Hết cuộc gọi: hiện "Đã kết thúc" chốc lát rồi đóng
     LaunchedEffect(current == null) {
         if (current == null) {
-            delay(900)
+            delay(900.milliseconds)
             onClose()
         }
     }
@@ -199,7 +204,7 @@ private fun OngoingScreen(call: Call, other: Call?) {
 
     // Đồng hồ đếm giờ
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(call) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(call) { while (true) { now = System.currentTimeMillis(); delay(1000.milliseconds) } }
     val since = call.details?.connectTimeMillis ?: 0L
     val timer = if (since > 0) formatDuration(now - since) else "00:00"
     val status = when (st) {
@@ -214,7 +219,7 @@ private fun OngoingScreen(call: Call, other: Call?) {
     // Màn phụ: 0 = không, 1 = Ghi số, 2 = Danh bạ
     var sheet by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(result) { if (result != null) { delay(4000); result = null } }
+    LaunchedEffect(result) { if (result != null) { delay(4000.milliseconds); result = null } }
     var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     // Tắt màn hình khi áp tai (chỉ khi đang nghe bằng loa trong và không mở màn phụ)
@@ -247,10 +252,10 @@ private fun OngoingScreen(call: Call, other: Call?) {
                     call.unhold()
                     // An toàn: 2 giây sau vẫn đang giữ máy thì thử lại 1 lần
                     scope.launch {
-                        delay(2000)
+                        delay(2000.milliseconds)
                         if (CallManager.state(call) == Call.STATE_HOLDING) {
                             call.unhold()
-                            delay(2000)
+                            delay(2000.milliseconds)
                             if (CallManager.state(call) == Call.STATE_HOLDING) {
                                 result = "Chưa tiếp tục được. Bấm Kết thúc rồi gọi lại nhé."
                             }
@@ -330,7 +335,7 @@ private fun OngoingScreen(call: Call, other: Call?) {
                         onSms = { name, num ->
                             runCatching {
                                 ctx.startActivity(
-                                    Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + number))
+                                    Intent(Intent.ACTION_SENDTO, "smsto:$number".toUri())
                                         .putExtra("sms_body", "$name: $num").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
                             }
@@ -372,7 +377,7 @@ private fun GroupCallScreen(call: Call) {
     CallManager.tick // đọc để vẽ lại khi trạng thái cuộc gọi đổi
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000.milliseconds) } }
     val since = call.details?.connectTimeMillis ?: 0L
     GroupCallContent(
         title = GroupCall.title,

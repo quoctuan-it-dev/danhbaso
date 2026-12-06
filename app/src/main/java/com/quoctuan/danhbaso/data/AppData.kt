@@ -93,7 +93,7 @@ class AppData(context: Context) {
     suspend fun reloadGroups() {
         val acc = selectedAccount
         val (g, m) = withContext(Dispatchers.IO) {
-            if (acc == null) emptyList<GroupInfo>() to emptyMap<Long, Set<Long>>()
+            if (acc == null) emptyList<GroupInfo>() to emptyMap()
             else {
                 val list = groupsRepo.groups(acc)
                 list to groupsRepo.members(list.map { it.id })

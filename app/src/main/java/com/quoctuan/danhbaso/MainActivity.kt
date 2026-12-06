@@ -132,6 +132,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) DialRequest.from(intent)
         // Che trắng nội dung app khi xem danh sách app đang mở (vẫn chụp màn hình được bình thường)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        // Ẩn lớp phủ của app lạ (vẽ đè lên màn hình) khi đang mở app; máy cũ thì bỏ qua lần bấm bị che
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        else window.decorView.filterTouchesWhenObscured = true
         enableEdgeToEdge()
         val data = AppData(applicationContext)
         setContent {
@@ -139,7 +142,7 @@ class MainActivity : ComponentActivity() {
                 // Cỡ chữ toàn app (menu ☰ → Cỡ chữ): nhân thêm vào cỡ chữ của điện thoại.
                 // Cỡ hiển thị (☰ → Cỡ hiển thị): thu phóng mọi thứ trong app, không ảnh hưởng app khác.
                 val d = androidx.compose.ui.platform.LocalDensity.current
-                val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val widthDp = with(d) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
                 val k = com.quoctuan.danhbaso.data.displayFactor(data.displayScale, widthDp)
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale * data.fontFactor)
@@ -147,6 +150,8 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(C.background).safeDrawingPadding()) {
                         // Kiểm tra bảo mật mỗi lần mở app, qua rồi mới vào app
                         var secured by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        // Quay lại app (từ màn hình chính / app khác) → kiểm tra lại; có điểm mới cần lưu ý thì hiện lại màn cảnh báo
+                        SecurityRecheck(data, active = secured) { secured = false }
                         if (secured) Root(data)
                         else com.quoctuan.danhbaso.ui.SecurityGate(data) { secured = true }
                     }
@@ -374,7 +379,6 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
                     if (r.prefill != null && stack.lastOrNull() is Route.Number) pop()
                 }
             },
-            onPickAccount = {},
         )
 
         is Route.PickExisting -> PickExistingScreen(data, r.number, onBack = { pop() }, onDone = { id ->
@@ -412,7 +416,7 @@ private fun AppDrawer(
     // Trạng thái bảo mật cho nhãn "An toàn / Cần lưu ý"
     val sec by androidx.compose.runtime.produceState<com.quoctuan.danhbaso.data.SecReport?>(null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { com.quoctuan.danhbaso.data.SecurityCheck.run(ctx) }.getOrNull()
+            runCatching { com.quoctuan.danhbaso.data.SecurityExtra.run(ctx) }.getOrNull()
         }
     }
     val isAppCall = com.quoctuan.danhbaso.call.CallRole.isDefault(ctx)
@@ -492,8 +496,7 @@ private fun DrawerHeader(contacts: Int, lastBackup: Long) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HeaderTag("$contacts liên hệ")
-                    val last = lastBackup
-                    HeaderTag(if (last == 0L) "Chưa sao lưu" else "Sao lưu " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(last)))
+                    HeaderTag(if (lastBackup == 0L) "Chưa sao lưu" else "Sao lưu " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(lastBackup)))
                 }
             }
         }
@@ -635,7 +638,7 @@ private fun BottomBar(tab: Tab, onSelect: (Tab) -> Unit) {
 
 @Composable
 private fun DrawerPreviewBody(mode: Int) {
-    com.quoctuan.danhbaso.ui.AppTheme(theme = 0, mode = mode) {
+    AppTheme(theme = 0, mode = mode) {
         Column(Modifier.width(318.dp).background(C.Bg).padding(12.dp)) {
             DrawerHeader(44, System.currentTimeMillis())
             DrawerSection("Dữ liệu") {
@@ -667,3 +670,46 @@ private fun PreviewDrawerLight() = DrawerPreviewBody(mode = 1)
 @androidx.compose.ui.tooling.preview.Preview(name = "Menu · Tối", heightDp = 820)
 @Composable
 private fun PreviewDrawerDark() = DrawerPreviewBody(mode = 2)
+
+
+/**
+ * Kiểm tra bảo mật lại mỗi lần quay về app.
+ * Chỉ hiện lại màn cảnh báo khi có điểm MỚI (chưa thấy lần trước, chưa chọn "Không hỏi lại") hoặc có điểm nguy hiểm.
+ */
+@Composable
+private fun SecurityRecheck(data: AppData, active: Boolean, onRegate: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val owner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    // Các điểm cần lưu ý đã thấy ở lần kiểm tra trước
+    var seen by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(active) {
+        if (active && seen == null) seen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.quoctuan.danhbaso.data.SecurityExtra.run(ctx).warnings.map { it.id }.toSet() }.getOrDefault(emptySet())
+        }
+        if (!active) seen = null
+    }
+    DisposableEffect(owner, active) {
+        var away = false
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_STOP -> away = true
+                Lifecycle.Event.ON_RESUME -> if (away && active) {
+                    away = false
+                    scope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { com.quoctuan.danhbaso.data.SecurityExtra.run(ctx) }.getOrNull()
+                        } ?: return@launch
+                        val ids = r.warnings.map { it.id }.toSet()
+                        val fresh = ids - data.prefs.ignoredSecurity - (seen ?: emptySet())
+                        seen = ids
+                        if (r.danger.isNotEmpty() || fresh.isNotEmpty()) onRegate()
+                    }
+                }
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+}

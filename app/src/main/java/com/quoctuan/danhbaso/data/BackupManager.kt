@@ -96,19 +96,6 @@ class BackupManager(
         return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)
     }
 
-    fun writeBackup(uri: Uri, all: List<ContactItem>, password: CharArray): Int {
-        val list = collect(all)
-        val plain = toJson(list)
-        try {
-            val enc = BackupCrypto.encrypt(plain, password)
-            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(enc) }
-                ?: throw IllegalStateException("Không ghi được file")
-        } finally {
-            plain.fill(0)
-        }
-        return list.size
-    }
-
     /** Đọc + giải mã file sao lưu. */
     fun readBackup(uri: Uri, password: CharArray): List<BackupContact> {
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->

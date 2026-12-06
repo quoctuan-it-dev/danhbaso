@@ -363,7 +363,7 @@ private fun ChoiceRow(radio: Boolean, on: Boolean, title: String, sub: String? =
         ) {
             if (on) {
                 if (radio) Box(Modifier.size(11.dp).clip(shape).background(C.Green))
-                else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, null, tint = C.OnGreen, modifier = Modifier.size(16.dp))
+                else Icon(Icons.Filled.Check, null, tint = C.OnGreen, modifier = Modifier.size(16.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
