@@ -94,6 +94,9 @@ class ContactsRepo(private val context: Context) {
         }
 
         val simKeys = simRecords.map { PhoneUtil.key(it.number) }.toSet()
+        // Tên trong SIM theo số (để hiện "Tên hiển thị: SIM")
+        val simNames = HashMap<String, String>()
+        for (r in simRecords) { val k = PhoneUtil.key(r.number); if (k.isNotEmpty() && r.name.isNotBlank()) simNames.putIfAbsent(k, r.name.trim()) }
         val result = ArrayList<ContactItem>()
         val knownKeys = HashSet<String>()
         // Bản SIM riêng lẻ của một người đã có trong Gmail/máy (cùng số) → không hiện thành người thứ 2,
@@ -117,6 +120,7 @@ class ContactsRepo(private val context: Context) {
                 starred = b.starred,
                 googleAccounts = b.accounts,
                 inSim = b.inSimAccount || b.phones.keys.any { it in simKeys },
+                simName = b.phones.keys.firstNotNullOfOrNull { simNames[it] },
             )
         }
         // Người chỉ có trong SIM mà danh bạ máy chưa có
@@ -132,6 +136,7 @@ class ContactsRepo(private val context: Context) {
                 starred = false,
                 googleAccounts = emptySet(),
                 inSim = true,
+                simName = r.name.trim().ifBlank { null },
             )
         }
         val collator = Collator.getInstance(Locale("vi", "VN"))

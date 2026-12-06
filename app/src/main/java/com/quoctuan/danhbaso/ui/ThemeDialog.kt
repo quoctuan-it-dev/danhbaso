@@ -141,3 +141,90 @@ fun FontSizeDialog(data: AppData, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("Xong", color = C.Blue) } }
     )
 }
+
+/** ☰ → Cỡ hiển thị: thu phóng mọi thứ trong app. Bấm là đổi ngay, chính hộp này cũng to/nhỏ theo để xem trước. */
+@Composable
+fun DisplayScaleDialog(data: AppData, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.Nav,
+        title = { Text("Cỡ hiển thị", color = C.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chỉ thay đổi bên trong app Danh bạ số", color = C.Sub, fontSize = 13.sp)
+                // Xem trước: 1 dòng danh bạ
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
+                        .border(1.dp, C.Line, RoundedCornerShape(14.dp)).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar("Bà Ngoại", 36.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Bà Ngoại", color = C.Text, fontSize = 15.sp)
+                        Text("0373 557 834", color = C.Sub, fontSize = 12.sp)
+                    }
+                }
+                com.quoctuan.danhbaso.data.DISPLAY_NAMES.forEachIndexed { i, name ->
+                    val sel = data.displayScale == i
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape)
+                            .background(if (sel) C.BlueBg else C.Card)
+                            .then(if (sel) Modifier.border(2.dp, C.Green, shape) else Modifier)
+                            .clickable { data.changeDisplayScale(i) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = C.Text, fontSize = 16.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                            if (i == 0) Text("Máy phóng to quá thì tự thu nhỏ cho vừa", color = C.Sub, fontSize = 12.sp)
+                        }
+                        if (sel) Icon(Icons.Filled.Check, "Đang dùng", tint = C.Green, modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Xong", color = C.Blue) } }
+    )
+}
+
+/** ☰ → Tên hiển thị: Danh bạ hiện tên theo Gmail (có dấu) hay theo SIM (không dấu). */
+@Composable
+fun NameSourceDialog(data: AppData, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.Nav,
+        title = { Text("Tên hiển thị", color = C.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple(false, "Theo Gmail", "Tên có dấu · VD: Bà Ngoại"),
+                    Triple(true, "Theo SIM", "Tên đang lưu trong SIM · VD: Ba Ngoai"),
+                ).forEach { (sim, title, sub) ->
+                    val sel = data.nameFromSim == sim
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape)
+                            .background(if (sel) C.BlueBg else C.Card)
+                            .then(if (sel) Modifier.border(2.dp, C.Green, shape) else Modifier)
+                            .clickable { data.changeNameFromSim(sim) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = C.Text, fontSize = 16.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                            Text(sub, color = C.Sub, fontSize = 12.sp)
+                        }
+                        if (sel) Icon(Icons.Filled.Check, "Đang dùng", tint = C.Green, modifier = Modifier.size(24.dp))
+                    }
+                }
+                Text(
+                    "Chỉ đổi cách hiện trong app, không sửa tên nào trong Gmail hay SIM. Đổi nhanh bằng nút Gmail | SIM ở trang Danh bạ.",
+                    color = C.Sub, fontSize = 12.sp
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Xong", color = C.Blue) } }
+    )
+}

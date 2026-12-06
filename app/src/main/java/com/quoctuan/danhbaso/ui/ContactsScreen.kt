@@ -49,7 +49,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -81,6 +85,7 @@ fun ContactsScreen(
     onAdd: () -> Unit,
     onChanged: () -> Unit,
     onGroupCall: (List<Long>, String?) -> Unit = { _, _ -> },
+    onSearchMode: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -88,7 +93,29 @@ fun ContactsScreen(
     var showAccounts by remember { mutableStateOf(false) }
     var showAddFav by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val appKb = data.kbSearchApp
+    // Đang tìm: ẩn thanh dưới, nút +, nhóm, Yêu thích để chỗ xem tên rộng hơn
+    var searching by rememberSaveable { mutableStateOf(false) }
+    // Bàn phím của app đang mở
+    var kbOpen by remember { mutableStateOf(false) }
+    var kbMode by remember { mutableStateOf(KbMode.LETTERS) }
+    fun startSearch() {
+        searching = true
+        if (appKb) kbOpen = true else runCatching { focus.requestFocus() }
+    }
+    fun endSearch() {
+        searching = false; kbOpen = false; query = ""
+        focusManager.clearFocus()
+    }
+    LaunchedEffect(focusSearch) { if (focusSearch) startSearch() }
+    LaunchedEffect(searching) { onSearchMode(searching) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSearchMode(false) } }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Lướt danh sách → bàn phím tự hạ xuống (chữ đã gõ vẫn giữ)
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress && searching) { kbOpen = false; focusManager.clearFocus() }
+    }
 
     var showCreateGroup by remember { mutableStateOf(false) }
 
@@ -99,6 +126,7 @@ fun ContactsScreen(
     var bulkGroup by remember { mutableStateOf(false) }
     fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    androidx.activity.compose.BackHandler(enabled = searching && !selecting) { if (kbOpen) kbOpen = false else endSearch() }
     // Nhóm đang lọc (null = Tất cả)
     var groupSel by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(data.groups) { if (groupSel != null && data.groups.none { it.id == groupSel }) groupSel = null }
@@ -121,7 +149,8 @@ fun ContactsScreen(
     val groups = remember(filtered) { filtered.groupBy { it.letter } }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+      Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = if (searching) 16.dp else 96.dp)) {
             if (selecting) item {
                 // Thanh "Đã chọn N" khi đang chọn nhiều
                 Row(
@@ -142,36 +171,87 @@ fun ContactsScreen(
                     )
                 }
             } else item {
+                val pill = RoundedCornerShape(28.dp)
                 Row(
                     Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp).fillMaxWidth().heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(28.dp)).background(C.Search).glowBorder(RoundedCornerShape(28.dp)).padding(start = 16.dp, end = 6.dp),
+                        .clip(pill).background(C.Search)
+                        .then(if (searching) Modifier.border(2.dp, C.Green, pill) else Modifier.glowBorder(pill))
+                        .then(if (appKb) Modifier.clickable { startSearch() } else Modifier)
+                        .padding(start = if (searching) 4.dp else 16.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Search, null, tint = C.Sub2)
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Tìm trong ${list.size} liên hệ", color = C.Sub, fontSize = 16.sp, maxLines = 1)
-                        BasicTextField(
-                            value = query, onValueChange = { query = it }, singleLine = true,
-                            textStyle = TextStyle(color = C.Text, fontSize = 16.sp),
-                            cursorBrush = SolidColor(C.Blue),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                        )
+                    if (searching) {
+                        androidx.compose.material3.IconButton(onClick = { endSearch() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Thoát tìm kiếm", tint = C.Text)
+                        }
+                    } else {
+                        Icon(Icons.Filled.Search, null, tint = C.Sub2)
+                        Spacer(Modifier.width(12.dp))
                     }
-                    // Vòng tròn tài khoản Gmail
-                    val acc = data.selectedAccount
-                    Box(
-                        Modifier.size(44.dp).glow(CircleShape, 10.dp).clip(CircleShape).background(if (acc != null) avatarColor(acc) else C.Card2)
-                            .border(2.dp, C.accent, CircleShape).clickable { showAccounts = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(acc?.take(1)?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Box(Modifier.weight(1f)) {
+                        if (appKb) {
+                            // Bàn phím của app: ô chữ tự vẽ, không bật bàn phím điện thoại
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (query.isEmpty() && !kbOpen) Text("Tìm trong ${list.size} liên hệ", color = C.Sub, fontSize = 16.sp, maxLines = 1)
+                                else Text(query, color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                                if (kbOpen) {
+                                    val blink = androidx.compose.animation.core.rememberInfiniteTransition(label = "c")
+                                    val a by blink.animateFloat(1f, 0f, androidx.compose.animation.core.infiniteRepeatable(
+                                        androidx.compose.animation.core.tween(530), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+                                    Box(Modifier.padding(start = 1.dp).width(2.dp).height(22.dp).alpha(a).background(C.Green))
+                                }
+                            }
+                        } else {
+                            if (query.isEmpty()) Text("Tìm trong ${list.size} liên hệ", color = C.Sub, fontSize = 16.sp, maxLines = 1)
+                            BasicTextField(
+                                value = query, onValueChange = { query = it }, singleLine = true,
+                                textStyle = TextStyle(color = C.Text, fontSize = 16.sp),
+                                cursorBrush = SolidColor(C.Blue),
+                                modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                                    .onFocusChanged { if (it.isFocused) searching = true }
+                            )
+                        }
+                    }
+                    if (searching) {
+                        if (query.isNotEmpty()) {
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape).background(C.Card2).clickable { query = "" },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Filled.Close, "Xóa chữ", tint = C.Sub2, modifier = Modifier.size(18.dp)) }
+                        }
+                    } else {
+                        // Vòng tròn tài khoản Gmail
+                        val acc = data.selectedAccount
+                        Box(
+                            Modifier.size(44.dp).glow(CircleShape, 10.dp).clip(CircleShape).background(if (acc != null) avatarColor(acc) else C.Card2)
+                                .border(2.dp, C.accent, CircleShape).clickable { showAccounts = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(acc?.take(1)?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        }
                     }
                 }
             }
+            if (searching) {
+                item {
+                    Text(
+                        if (query.isBlank()) "Gõ tên hoặc số để tìm" else "${filtered.size} kết quả" + if (!kbOpen) " · bấm ô tìm để gõ tiếp" else "",
+                        color = C.Sub, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
+                    )
+                }
+            }
             // Thanh nhóm: chỉ có khi máy có tài khoản Gmail
-            if (data.selectedAccount != null) {
-                item { GroupBar(data, groupSel, onSelect = { groupSel = it }, onCreate = { showCreateGroup = true }) }
+            if (!searching && (data.selectedAccount != null || data.simInfo.available)) item {
+                // Nhóm + nút đổi nhanh tên Gmail | SIM
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (data.selectedAccount != null) GroupBar(data, groupSel, onSelect = { groupSel = it }, onCreate = { showCreateGroup = true })
+                    }
+                    if (data.simInfo.available) NameSourceSwitch(data.nameFromSim) { data.changeNameFromSim(it) }
+                }
+            }
+            if (!searching && data.selectedAccount != null) {
                 groupSel?.let { gid ->
                     item {
                         GroupManageRow(data, gid, onDeleted = { groupSel = null }, onCall = { title ->
@@ -180,7 +260,7 @@ fun ContactsScreen(
                     }
                 }
             }
-            if (query.isBlank() && groupSel == null && !selecting) {
+            if (query.isBlank() && groupSel == null && !selecting && !searching) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(20.dp, 8.dp, 20.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Yêu thích", color = C.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -205,7 +285,7 @@ fun ContactsScreen(
                                     Avatar(f.name, 56.dp, letter = f.letter)
                                 }
                                 Gap(6)
-                                Text(f.name, color = C.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(data.shownName(f), color = C.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
@@ -260,12 +340,31 @@ fun ContactsScreen(
                             }
                             Avatar(p.name, 42.dp, letter = p.letter)
                             Spacer(Modifier.width(16.dp))
-                            Text(p.name, color = C.Text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val hint = data.notInSimHint(p)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    data.shownName(p), color = if (hint) C.Sub else C.Text, fontSize = 17.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                if (searching) Text(com.quoctuan.danhbaso.util.PhoneUtil.pretty(p.firstPhone), color = C.Sub, fontSize = 13.sp)
+                                if (hint) Text("chưa có trong SIM", color = C.Sub, fontSize = 11.5.sp)
+                            }
                         }
                     }
                 }
             }
         }
+        // Bàn phím của app khi đang tìm
+        if (searching && kbOpen && appKb && !selecting) {
+            AppKeyboard(
+                scale = data.kbScale, mode = kbMode, onMode = { kbMode = it },
+                onKey = { query += it }, onBackspace = { query = query.dropLast(1) }, onClear = { query = "" },
+                onDone = { kbOpen = false },
+                suggestions = if (query.isBlank()) emptyList() else filtered.take(3).map { data.shownName(it) },
+                onSuggestion = { i -> filtered.getOrNull(i)?.let { kbOpen = false; onOpen(it) } },
+            )
+        }
+      }
         if (selecting) {
             // Thanh hành động khi đang chọn nhiều
             val chosen = list.filter { it.id in selected }
@@ -278,7 +377,7 @@ fun ContactsScreen(
                 BulkAction("Gửi danh thiếp", Icons.Filled.Share, C.Blue) { Actions.shareContacts(ctx, chosen) }
                 BulkAction("Xóa", Icons.Filled.Delete, C.Red) { bulkDelete = true }
             }
-        } else Box(
+        } else if (!searching) Box(
             Modifier.align(Alignment.BottomEnd).padding(20.dp).size(62.dp)
                 .glow(RoundedCornerShape(20.dp), 16.dp).clip(RoundedCornerShape(20.dp)).background(C.accent).clickable(onClick = onAdd),
             contentAlignment = Alignment.Center
@@ -512,5 +611,24 @@ private fun BulkAction(text: String, icon: androidx.compose.ui.graphics.vector.I
         Icon(icon, null, tint = color, modifier = Modifier.size(26.dp))
         Gap(4)
         Text(text, color = color, fontSize = 13.sp)
+    }
+}
+
+
+/** Nút đổi nhanh tên hiển thị: Gmail (có dấu) | SIM (không dấu). */
+@Composable
+private fun NameSourceSwitch(fromSim: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.padding(end = 16.dp).clip(RoundedCornerShape(16.dp)).background(C.Search).padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(false to "Gmail", true to "SIM").forEach { (sim, label) ->
+            val on = fromSim == sim
+            Text(
+                label, color = if (on) C.Green else C.Sub, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.clip(RoundedCornerShape(13.dp)).background(if (on) C.Card else Color.Transparent)
+                    .clickable { onChange(sim) }.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
     }
 }

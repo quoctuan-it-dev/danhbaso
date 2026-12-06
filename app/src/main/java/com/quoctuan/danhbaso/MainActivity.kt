@@ -48,6 +48,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.CleaningServices
@@ -133,10 +136,13 @@ class MainActivity : ComponentActivity() {
         val data = AppData(applicationContext)
         setContent {
             AppTheme(data.theme, data.darkMode) {
-                // Cỡ chữ toàn app (menu ☰ → Cỡ chữ): nhân thêm vào cỡ chữ của điện thoại
+                // Cỡ chữ toàn app (menu ☰ → Cỡ chữ): nhân thêm vào cỡ chữ của điện thoại.
+                // Cỡ hiển thị (☰ → Cỡ hiển thị): thu phóng mọi thứ trong app, không ảnh hưởng app khác.
                 val d = androidx.compose.ui.platform.LocalDensity.current
+                val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val k = com.quoctuan.danhbaso.data.displayFactor(data.displayScale, widthDp)
                 androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * data.fontFactor)
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale * data.fontFactor)
                 ) {
                     Box(Modifier.fillMaxSize().background(C.background).safeDrawingPadding()) {
                         // Kiểm tra bảo mật mỗi lần mở app, qua rồi mới vào app
@@ -174,6 +180,7 @@ sealed interface Route {
     data object CopySim : Route
     data object Security : Route
     data object CallScreen : Route
+    data object Keyboard : Route
     data class GroupCallPick(val preselect: List<Long>, val title: String?) : Route
 }
 
@@ -241,6 +248,10 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
     var showKeypadSize by remember { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
     var showFont by remember { mutableStateOf(false) }
+    var showScale by remember { mutableStateOf(false) }
+    var showNameSrc by remember { mutableStateOf(false) }
+    // Đang tìm kiếm trong Danh bạ: ẩn thanh dưới để chỗ xem tên rộng hơn
+    var contactsSearching by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
 
     fun push(r: Route) = stack.add(r)
@@ -281,6 +292,12 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
                 }, onFont = {
                     scope.launch { drawer.close() }
                     showFont = true
+                }, onScale = {
+                    scope.launch { drawer.close() }
+                    showScale = true
+                }, onNameSrc = {
+                    scope.launch { drawer.close() }
+                    showNameSrc = true
                 }) { dest ->
                     // Giữ menu mở: bấm ← ở màn con sẽ quay về đúng menu này
                     push(dest)
@@ -318,11 +335,14 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
                             onAdd = { push(Route.Edit(null, null)) },
                             onChanged = refresh,
                             onGroupCall = { ids, title -> push(Route.GroupCallPick(ids, title)) },
+                            onSearchMode = { contactsSearching = it },
                         )
                     }
                   }
                 }
-                BottomBar(tab, onSelect = { t -> if (t == Tab.CONTACTS) focusSearch = false; tab = t })
+                if (!(tab == Tab.CONTACTS && contactsSearching)) {
+                    BottomBar(tab, onSelect = { t -> if (t == Tab.CONTACTS) focusSearch = false; tab = t })
+                }
             }
         }
 
@@ -373,15 +393,21 @@ private fun MainNav(data: AppData, hasCallLog: Boolean, onGrant: () -> Unit) {
         Route.CopySim -> com.quoctuan.danhbaso.ui.CopySimGmailScreen(data, onBack = { pop() }, onChanged = refresh)
         Route.Security -> com.quoctuan.danhbaso.ui.SecurityScreen(data, onBack = { pop() })
         Route.CallScreen -> com.quoctuan.danhbaso.ui.CallScreenSettings(onBack = { pop() })
+        Route.Keyboard -> com.quoctuan.danhbaso.ui.KeyboardSettingsScreen(data, onBack = { pop() })
         is Route.GroupCallPick -> com.quoctuan.danhbaso.ui.GroupCallPickScreen(data, r.preselect, r.title, onBack = { pop() })
     }
     if (showKeypadSize) com.quoctuan.danhbaso.ui.KeypadSizeDialog(data) { showKeypadSize = false }
     if (showTheme) com.quoctuan.danhbaso.ui.ThemeDialog(data) { showTheme = false }
     if (showFont) com.quoctuan.danhbaso.ui.FontSizeDialog(data) { showFont = false }
+    if (showScale) com.quoctuan.danhbaso.ui.DisplayScaleDialog(data) { showScale = false }
+    if (showNameSrc) com.quoctuan.danhbaso.ui.NameSourceDialog(data) { showNameSrc = false }
 }
 
 @Composable
-private fun AppDrawer(data: AppData, onKeypadSize: () -> Unit, onTheme: () -> Unit, onFont: () -> Unit, onPick: (Route) -> Unit) {
+private fun AppDrawer(
+    data: AppData, onKeypadSize: () -> Unit, onTheme: () -> Unit, onFont: () -> Unit,
+    onScale: () -> Unit = {}, onNameSrc: () -> Unit = {}, onPick: (Route) -> Unit,
+) {
     val ctx = LocalContext.current
     // Trạng thái bảo mật cho nhãn "An toàn / Cần lưu ý"
     val sec by androidx.compose.runtime.produceState<com.quoctuan.danhbaso.data.SecReport?>(null) {
@@ -418,9 +444,14 @@ private fun AppDrawer(data: AppData, onKeypadSize: () -> Unit, onTheme: () -> Un
                 ) { onPick(Route.CallScreen) }
             }
             DrawerSection("Giao diện") {
-                DrawerRow(Icons.Filled.Dialpad, Color(0xFF14B8C4), "Cỡ bàn phím", listOf("Nhỏ", "Vừa", "Lớn")[data.keypadSize], onClick = onKeypadSize)
+                DrawerRow(Icons.Filled.Dialpad, Color(0xFF14B8C4), "Cỡ bàn phím gọi", listOf("Nhỏ", "Vừa", "Lớn")[data.keypadSize], onClick = onKeypadSize)
                 DrawerRow(Icons.Filled.FormatSize, Color(0xFFFF8A3D), "Cỡ chữ", com.quoctuan.danhbaso.data.FONT_NAMES[data.fontSize], onClick = onFont)
                 DrawerRow(Icons.Filled.Palette, Color(0xFFE0569A), "Màu giao diện", com.quoctuan.danhbaso.ui.THEME_NAMES[data.theme], dot = C.Blue, onClick = onTheme)
+                DrawerRow(Icons.Filled.ZoomOutMap, Color(0xFF2F6FD6), "Cỡ hiển thị",
+                    com.quoctuan.danhbaso.data.DISPLAY_NAMES[data.displayScale].substringBefore(" ("), onClick = onScale)
+                DrawerRow(Icons.Filled.Badge, Color(0xFF1FB57A), "Tên hiển thị", if (data.nameFromSim) "SIM" else "Gmail", onClick = onNameSrc)
+                DrawerRow(Icons.Filled.Keyboard, Color(0xFF2CC98A), "Bàn phím",
+                    if (data.kbSearchApp || data.kbSaveApp) "Của app" else "Điện thoại") { onPick(Route.Keyboard) }
             }
             DrawerSection("Ứng dụng") {
                 DrawerRow(Icons.Filled.Info, Color(0xFF5B6CFF), "Thông tin ứng dụng") { onPick(Route.Info) }

@@ -130,8 +130,12 @@ class SimRepo(private val context: Context) {
         return n.trim()
     }
 
-    /** Ghi một số vào SIM. Tên quá dài sẽ được bỏ dấu / rút gọn. */
-    fun insert(name: String, number: String): SimWriteResult {
+    /**
+     * Ghi một số vào SIM. Tên trong SIM luôn **không dấu** (đọc được trên mọi máy, chứa được nhiều chữ hơn);
+     * tên có dấu chỉ lưu trong Gmail. Tên quá dài sẽ được rút gọn.
+     */
+    fun insert(rawName: String, number: String): SimWriteResult {
+        val name = TextUtil.removeDiacritics(rawName).trim()
         val num = PhoneUtil.local(number)
         if (num.isEmpty()) return SimWriteResult.ERROR
         if (Build.VERSION.SDK_INT >= 31) {

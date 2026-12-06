@@ -50,4 +50,29 @@ class Prefs(context: Context) {
     var lastBackupName: String?
         get() = sp.getString("last_backup_name", null)
         set(v) = sp.edit { putString("last_backup_name", v) }
+
+    /** Cỡ hiển thị trong app: 0 Tự động, 1 Nhỏ hơn, 2 Nhỏ, 3 Vừa (như máy), 4 Lớn. */
+    var displayScale: Int
+        get() = sp.getInt("display_scale", 0)
+        set(v) = sp.edit { putInt("display_scale", v) }
+
+    /** Tên hiển thị trong Danh bạ: false = theo Gmail (có dấu), true = theo SIM. */
+    var nameFromSim: Boolean
+        get() = sp.getBoolean("name_from_sim", false)
+        set(v) = sp.edit { putBoolean("name_from_sim", v) }
+
+    /** Ô tìm kiếm dùng bàn phím của app (true) hay của điện thoại (false). */
+    var kbSearchApp: Boolean
+        get() = sp.getBoolean("kb_search_app", true)
+        set(v) = sp.edit { putBoolean("kb_search_app", v) }
+
+    /** Ô lưu số (Thêm số, Sửa liên hệ) dùng bàn phím của app (true) hay của điện thoại (false). */
+    var kbSaveApp: Boolean
+        get() = sp.getBoolean("kb_save_app", true)
+        set(v) = sp.edit { putBoolean("kb_save_app", v) }
+
+    /** Cỡ bàn phím của app: 0 = nhỏ nhất … 1 = to nhất. */
+    var kbScale: Float
+        get() = sp.getFloat("kb_scale", 0.45f)
+        set(v) = sp.edit { putFloat("kb_scale", v) }
 }

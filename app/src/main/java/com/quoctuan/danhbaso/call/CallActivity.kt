@@ -73,12 +73,15 @@ class CallActivity : ComponentActivity() {
         enableEdgeToEdge()
         handle(intent)
         // Theo ☰ → Cỡ chữ của app
-        val factor = com.quoctuan.danhbaso.data.FONT_FACTORS
-            .getOrElse(com.quoctuan.danhbaso.data.Prefs(this).fontSize) { 1f }
+        val prefs = com.quoctuan.danhbaso.data.Prefs(this)
+        val factor = com.quoctuan.danhbaso.data.FONT_FACTORS.getOrElse(prefs.fontSize) { 1f }
+        val scaleMode = prefs.displayScale
         setContent {
             val d = LocalDensity.current
+            // Theo ☰ → Cỡ hiển thị của app
+            val k = com.quoctuan.danhbaso.data.displayFactor(scaleMode, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale * factor)
+                LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale * factor)
             ) { CallRoot(onClose = { finish() }) }
         }
     }

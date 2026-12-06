@@ -10,6 +10,8 @@ data class ContactItem(
     /** Các tài khoản Gmail đang chứa liên hệ này. */
     val googleAccounts: Set<String>,
     val inSim: Boolean,
+    /** Tên đang lưu trong SIM (null = người này không có trong SIM). */
+    val simName: String? = null,
 ) {
     /** Tính sẵn một lần để cuộn danh sách mượt (không tính lại mỗi khung hình). */
     val letter: String = com.quoctuan.danhbaso.util.TextUtil.sectionLetter(name)

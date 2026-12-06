@@ -3,6 +3,7 @@ package com.quoctuan.danhbaso.data
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
@@ -52,6 +53,35 @@ class AppData(context: Context) {
         fontSize = v.coerceIn(0, 3)
         prefs.fontSize = fontSize
     }
+
+    /** Cỡ hiển thị trong app (xem [DISPLAY_NAMES]). */
+    var displayScale by mutableIntStateOf(prefs.displayScale.coerceIn(0, 4))
+        private set
+    fun changeDisplayScale(v: Int) { displayScale = v.coerceIn(0, 4); prefs.displayScale = displayScale }
+
+    /** Danh bạ hiện tên theo SIM (không dấu) thay vì theo Gmail. */
+    var nameFromSim by mutableStateOf(prefs.nameFromSim)
+        private set
+    fun changeNameFromSim(v: Boolean) { nameFromSim = v; prefs.nameFromSim = v }
+
+    /** Tên để hiện trong Danh bạ theo lựa chọn Gmail / SIM. */
+    fun shownName(c: ContactItem): String =
+        if (!nameFromSim) c.name else c.simName ?: com.quoctuan.danhbaso.util.TextUtil.removeDiacritics(c.name)
+
+    /** Đang hiện theo SIM mà người này chưa có trong SIM. */
+    fun notInSimHint(c: ContactItem): Boolean = nameFromSim && c.simName == null
+
+    // Bàn phím của app
+    var kbSearchApp by mutableStateOf(prefs.kbSearchApp)
+        private set
+    var kbSaveApp by mutableStateOf(prefs.kbSaveApp)
+        private set
+    var kbScale by mutableFloatStateOf(prefs.kbScale.coerceIn(0f, 1f))
+        private set
+    fun changeKbSearchApp(v: Boolean) { kbSearchApp = v; prefs.kbSearchApp = v }
+    fun changeKbSaveApp(v: Boolean) { kbSaveApp = v; prefs.kbSaveApp = v }
+    fun changeKbScale(v: Float) { kbScale = v.coerceIn(0f, 1f); prefs.kbScale = kbScale }
+    fun resetKeyboard() { changeKbSearchApp(true); changeKbSaveApp(true); changeKbScale(0.45f) }
 
     /** Nhóm của Gmail đang chọn, và thành viên của từng nhóm (mã nhóm → mã liên hệ). */
     var groups by mutableStateOf<List<GroupInfo>>(emptyList())
@@ -162,4 +192,19 @@ class AppData(context: Context) {
 
 /** Nhỏ, Vừa, Lớn, Rất lớn. */
 val FONT_FACTORS = floatArrayOf(0.9f, 1.0f, 1.15f, 1.3f)
+
+/** Cỡ hiển thị trong app. */
+val DISPLAY_NAMES = listOf("Tự động", "Nhỏ hơn", "Nhỏ", "Vừa (như máy)", "Lớn")
+
+/**
+ * Hệ số thu phóng mọi thứ trong app (chữ, nút, khoảng cách).
+ * Tự động: máy phóng to quá (bề ngang < 360dp) thì thu nhỏ cho app vừa 360dp, còn lại giữ nguyên.
+ */
+fun displayFactor(mode: Int, screenWidthDp: Int): Float = when (mode) {
+    1 -> 0.82f
+    2 -> 0.9f
+    3 -> 1f
+    4 -> 1.1f
+    else -> if (screenWidthDp in 1 until 360) (screenWidthDp / 360f).coerceAtLeast(0.75f) else 1f
+}
 val FONT_NAMES = listOf("Nhỏ", "Vừa", "Lớn", "Rất lớn")

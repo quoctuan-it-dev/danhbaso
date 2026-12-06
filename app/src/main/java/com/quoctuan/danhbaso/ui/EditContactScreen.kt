@@ -84,8 +84,8 @@ fun EditContactScreen(
     var toGmail by remember { mutableStateOf(if (existing == null) account != null else wasInGmail) }
     var saving by remember { mutableStateOf(false) }
 
-    // Tên lưu trong SIM: mặc định giữ dấu, tự cắt cho vừa; người dùng có thể tự sửa
-    var keepAccents by remember { mutableStateOf(true) }
+    // Tên lưu trong SIM: luôn không dấu, tự cắt cho vừa; người dùng có thể tự sửa
+    val keepAccents = false
     var simCustom by remember { mutableStateOf<String?>(null) }
     var simAuto by remember { mutableStateOf("") }
     var simUsed by remember { mutableIntStateOf(0) }
@@ -103,6 +103,25 @@ fun EditContactScreen(
 
     val canSave = !saving && name.isNotBlank() && PhoneUtil.local(phone).length >= 3 &&
         (toSim || toGmail || (existing != null && !existing.simOnly))
+
+    // Bàn phím của app (☰ → Bàn phím → Ô lưu số): 0 = đóng, 1 = đang gõ Tên, 2 = đang gõ Số
+    val appKb = data.kbSaveApp
+    var field by remember { mutableIntStateOf(if (appKb && existing == null) 1 else 0) }
+    var nameMode by remember { mutableStateOf(KbMode.LETTERS) }
+    var shiftOn by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = field != 0) { field = 0 }
+
+    /** Gõ một chữ vào ô Tên: tự viết hoa đầu từ, Telex đơn giản (aa → â, dd → đ…). */
+    fun typeName(c: Char) {
+        val last = name.lastOrNull()
+        if (c != ' ' && last != null) {
+            VnInput.telex(last, c)?.let { name = name.dropLast(1) + it; return }
+        }
+        val capNow = shiftOn || name.isEmpty() || last == ' '
+        name += if (capNow && c.isLetter()) c.uppercaseChar() else c
+        shiftOn = false
+    }
+    val nameAccents = if (field == 1) name.lastOrNull()?.let { VnInput.options(it) } ?: emptyList() else emptyList()
 
     // Lưu số mới mà tên đã có trong danh bạ → hỏi lại cho chắc
     var dup by remember { mutableStateOf<ContactItem?>(null) }
@@ -161,7 +180,7 @@ fun EditContactScreen(
             }
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -174,17 +193,25 @@ fun EditContactScreen(
                 focusedBorderColor = C.Blue, unfocusedBorderColor = C.Border,
                 focusedContainerColor = C.Card, unfocusedContainerColor = C.Card,
             )
-            OutlinedTextField(
-                value = name, onValueChange = { name = it }, label = { Text("Tên") }, singleLine = true,
-                // Tự viết hoa chữ đầu mỗi từ: gõ "anh hai" -> "Anh Hai"
-                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = fieldColors
-            )
-            OutlinedTextField(
-                value = phone, onValueChange = { phone = it }, label = { Text("Số điện thoại") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = fieldColors
-            )
+            if (appKb) {
+                KbField(name, "Tên", focused = field == 1, onClick = { field = 1 }, label = "Tên", modifier = Modifier.fillMaxWidth())
+                KbField(
+                    PhoneUtil.pretty(phone).ifEmpty { phone }, "Số điện thoại", focused = field == 2, onClick = { field = 2 },
+                    label = "Số điện thoại", modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, label = { Text("Tên") }, singleLine = true,
+                    // Tự viết hoa chữ đầu mỗi từ: gõ "anh hai" -> "Anh Hai"
+                    keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = fieldColors
+                )
+                OutlinedTextField(
+                    value = phone, onValueChange = { phone = it }, label = { Text("Số điện thoại") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = fieldColors
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Lưu vào ", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text("(bấm vào ô để chọn hoặc bỏ chọn)", color = C.Sub, fontSize = 12.sp)
@@ -211,12 +238,26 @@ fun EditContactScreen(
             if (toSim && name.isNotBlank()) {
                 SimNameBox(
                     full = name.trim(), simName = simName, used = simUsed, limit = simLimit,
-                    custom = simCustom != null, keepAccents = keepAccents,
-                    onEdit = { simCustom = it },
-                    onAccents = { keepAccents = it; simCustom = null },
+                    custom = simCustom != null,
+                    onEdit = { simCustom = com.quoctuan.danhbaso.util.TextUtil.removeDiacritics(it) },
                     gmail = toGmail,
                 )
             }
+        }
+        // Bàn phím của app
+        if (appKb && field != 0) {
+            if (field == 1) AppKeyboard(
+                scale = data.kbScale, mode = nameMode, onMode = { nameMode = it },
+                onKey = { typeName(it) }, onBackspace = { name = name.dropLast(1) }, onClear = { name = "" },
+                onDone = { field = 0 }, doneLabel = "Xong",
+                accents = nameAccents, onAccent = { ch -> name = name.dropLast(1) + ch },
+                showShift = true, upper = shiftOn, onShift = { shiftOn = !shiftOn },
+            ) else AppKeyboard(
+                scale = data.kbScale, mode = KbMode.NUMBERS, onMode = {},
+                onKey = { c -> if (c != '+' || phone.isEmpty()) phone += c },
+                onBackspace = { phone = phone.dropLast(1) }, onClear = { phone = "" },
+                onDone = { field = 0 }, doneLabel = "Xong", showPlus = true, showTabs = false,
+            )
         }
     }
 
@@ -233,15 +274,15 @@ fun EditContactScreen(
 
 /**
  * Ô "Trong SIM sẽ lưu thành": xem trước tên trong SIM, bộ đếm, bấm để tự sửa,
- * chọn Giữ dấu (~6-7 chữ) / Bỏ dấu (~14 chữ). Chỉ đổi tên trong SIM, Gmail vẫn giữ tên đầy đủ.
+ * SIM luôn lưu không dấu. Chỉ đổi tên trong SIM, Gmail vẫn giữ tên có dấu đầy đủ.
  */
 @Composable
 private fun SimNameBox(
-    full: String, simName: String, used: Int, limit: Int, custom: Boolean, keepAccents: Boolean,
-    onEdit: (String) -> Unit, onAccents: (Boolean) -> Unit, gmail: Boolean,
+    full: String, simName: String, used: Int, limit: Int, custom: Boolean,
+    onEdit: (String) -> Unit, gmail: Boolean,
 ) {
     var editing by remember { mutableStateOf(false) }
-    val cut = !custom && simName != full
+    val cut = !custom && simName != com.quoctuan.danhbaso.util.TextUtil.removeDiacritics(full).trim()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
             .border(1.dp, if (cut) C.Orange else C.Border, RoundedCornerShape(14.dp)).padding(12.dp)
@@ -272,34 +313,19 @@ private fun SimNameBox(
                 Text("Sửa", color = C.Blue, fontSize = 13.sp)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AccentChip("Giữ dấu", keepAccents, Modifier.weight(1f)) { onAccents(true) }
-            AccentChip("Bỏ dấu · chứa nhiều chữ hơn", !keepAccents, Modifier.weight(1.6f)) { onAccents(false) }
-        }
         Spacer(Modifier.height(6.dp))
+        Text("SIM luôn lưu không dấu, đọc được trên mọi máy.", color = C.Sub, fontSize = 12.sp)
         when {
             used > limit -> Text("Tên quá dài, SIM sẽ cắt bớt cho vừa.", color = C.Red, fontSize = 12.sp)
             custom -> Text("✔ Tên trong SIM do bạn đặt.", color = C.Green, fontSize = 12.sp)
-            cut -> Text("⚠️ Tên dài nên bị cắt. Bấm vào tên để tự đặt tên ngắn, hoặc chọn \"Bỏ dấu\".", color = C.Orange, fontSize = 12.sp)
+            cut -> Text("⚠️ Tên dài nên bị cắt. Bấm vào tên để tự đặt tên ngắn hơn.", color = C.Orange, fontSize = 12.sp)
         }
         Text(
-            if (gmail) "Chỉ đổi tên trong SIM. Gmail và máy này vẫn hiện tên đầy đủ: $full"
-            else "Chưa chọn Gmail nên máy này sẽ hiện tên trong SIM.",
+            if (gmail) "Gmail vẫn lưu tên có dấu đầy đủ: $full"
+            else "Chưa chọn Gmail nên máy này sẽ hiện tên trong SIM (không dấu).",
             color = C.Sub, fontSize = 12.sp
         )
     }
-}
-
-@Composable
-private fun AccentChip(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (on) C.BlueBg else C.Bg)
-            .border(1.dp, if (on) C.Blue else C.Border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 6.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(text, color = if (on) C.Blue else C.Sub2, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
 }
 
 /** Cửa sổ hỏi khi lưu số mới với tên đã có. */
