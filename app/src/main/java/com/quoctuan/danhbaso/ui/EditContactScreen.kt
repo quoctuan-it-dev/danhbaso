@@ -128,10 +128,10 @@ fun EditContactScreen(
         name = if (telexed != null) prefix + telexed else name + ch
         shiftOn = false
     }
-    // Thanh trên bàn phím: có gợi ý cả tên thì hiện gợi ý, không thì hiện thanh cam chọn dấu
+    // Thanh trên bàn phím: gợi ý cả tên (nếu có) + thanh cam chọn dấu, hiện cùng lúc
     val nameSuggest = if (field == 1) VnInput.suggest(name) else null
-    val nameChips = nameSuggest?.let { listOfNotNull(it.full) + it.alts } ?: emptyList()
-    val accentBar = if (field == 1 && nameSuggest == null) VnInput.accentBar(curWord) else null
+    val nameChips = listOfNotNull(nameSuggest?.full)
+    val accentBar = if (field == 1) VnInput.accentBar(curWord) else null
 
     // Lưu số mới mà tên đã có trong danh bạ → hỏi lại cho chắc
     var dup by remember { mutableStateOf<ContactItem?>(null) }
@@ -263,12 +263,8 @@ fun EditContactScreen(
                 accent = accentBar,
                 onShape = { ch -> name = prefix + VnInput.pickShape(curWord, ch) },
                 onTone = { ch -> name = prefix + VnInput.pickTone(curWord, ch) },
-                suggestions = nameChips, firstIsMain = nameSuggest?.full != null,
-                onSuggestion = { i ->
-                    val ns = nameSuggest
-                    if (ns != null) name = if (i == 0 && ns.full != null) ns.full
-                    else prefix + nameChips.getOrElse(i) { curWord }
-                },
+                suggestions = nameChips, firstIsMain = true,
+                onSuggestion = { nameChips.firstOrNull()?.let { name = it } },
                 showShift = true, upper = shiftOn || autoCap, onShift = { shiftOn = !shiftOn },
             ) else AppKeyboard(
                 scale = data.kbScale, mode = KbMode.NUMBERS, onMode = {},

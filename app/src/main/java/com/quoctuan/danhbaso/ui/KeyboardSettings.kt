@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +50,22 @@ fun KeyboardSettingsScreen(data: AppData, onBack: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            CardBox {
+                Text("Kiểu bàn phím", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                StyleOption("Như điện thoại", "Phím tròn, chữ thường q w e r t y", data.kbLayout == 0) { data.changeKbLayout(0) }
+                Spacer(Modifier.height(8.dp))
+                StyleOption("Chữ to", "Phím vuông, chữ IN HOA to, dễ nhìn", data.kbLayout == 1) { data.changeKbLayout(1) }
+            }
+            CardBox {
+                Text("Màu phím", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ColorOption("Viền xanh", data.kbColor == 0, C.Bg, C.Bg, true, Modifier.weight(1f)) { data.changeKbColor(0) }
+                    ColorOption("Trắng xám", data.kbColor == 1, Color(0xFFD9DEE3), Color.White, false, Modifier.weight(1f)) { data.changeKbColor(1) }
+                    ColorOption("Phím đậm", data.kbColor == 2, Color(0xFF141B20), Color(0xFF2C363E), false, Modifier.weight(1f)) { data.changeKbColor(2) }
+                }
+            }
             CardBox {
                 Text("Cỡ bàn phím", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Dùng chung cho ô tìm kiếm và ô lưu số. Kéo sang phải: phím cao hơn, chữ to hơn.", color = C.Sub, fontSize = 13.sp)
@@ -126,5 +144,52 @@ private fun ChoiceRow(title: String, sub: String, app: Boolean, onChange: (Boole
                 )
             }
         }
+    }
+}
+
+
+/** Một lựa chọn kiểu bàn phím (có nút tròn chọn). */
+@Composable
+private fun StyleOption(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (on) C.GreenBg else C.Search)
+            .then(if (on) Modifier.border(2.dp, C.Green, shape) else Modifier)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(sub, color = C.Sub, fontSize = 12.sp)
+        }
+        Box(
+            Modifier.size(22.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) C.Green else C.TickOff, CircleShape)
+        )
+    }
+}
+
+/** Một ô chọn màu phím: hình 3 phím nhỏ + tên. */
+@Composable
+private fun ColorOption(name: String, on: Boolean, bg: Color, key: Color, outline: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier.clip(shape).background(if (on) C.GreenBg else C.Search)
+            .then(if (on) Modifier.border(2.dp, C.Green, shape) else Modifier)
+            .clickable(onClick = onClick).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp)).background(bg).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            repeat(3) {
+                Box(
+                    Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(5.dp)).background(key)
+                        .then(if (outline) Modifier.border(1.5.dp, C.AccentA.copy(alpha = 0.6f), RoundedCornerShape(5.dp)) else Modifier)
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(name, color = C.Text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
     }
 }

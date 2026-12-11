@@ -75,4 +75,14 @@ class Prefs(context: Context) {
     var kbScale: Float
         get() = sp.getFloat("kb_scale", 0.45f)
         set(v) = sp.edit { putFloat("kb_scale", v) }
+
+    /** Kiểu bàn phím app: 0 = Như điện thoại, 1 = Chữ to. */
+    var kbLayout: Int
+        get() = sp.getInt("kb_layout", 0)
+        set(v) = sp.edit { putInt("kb_layout", v) }
+
+    /** Màu phím: 0 = Viền xanh, 1 = Trắng xám, 2 = Phím đậm. */
+    var kbColor: Int
+        get() = sp.getInt("kb_color", 0)
+        set(v) = sp.edit { putInt("kb_color", v) }
 }

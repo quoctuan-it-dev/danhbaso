@@ -2,6 +2,7 @@ package com.quoctuan.danhbaso.ui
 
 import android.content.Intent
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -83,12 +84,14 @@ import com.quoctuan.danhbaso.data.SecLevel
 import com.quoctuan.danhbaso.data.SecReport
 import com.quoctuan.danhbaso.data.SecurityExtra
 import com.quoctuan.danhbaso.util.Actions
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-private val SAFE_GREEN = Color(0xFF3DDC84)
 
 /**
  * Cổng kiểm tra bảo mật khi mở app.
@@ -98,25 +101,22 @@ private val SAFE_GREEN = Color(0xFF3DDC84)
 fun SecurityGate(data: AppData, onPass: () -> Unit) {
     val ctxApp = LocalContext.current.applicationContext
     var report by remember { mutableStateOf<SecReport?>(null) }
-    var safeShown by remember { mutableStateOf(false) }
+    // Chỉ hiện màn "Đang kiểm tra" nếu kiểm tra lâu (máy chậm); bình thường không thấy gì
+    var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val started = System.currentTimeMillis()
+        // Kiểm tra chạy ngầm. An toàn thì vào thẳng app, KHÔNG hiện màn "Thiết bị an toàn" nữa.
+        val job = launch { delay(700.milliseconds); slow = true }
         val r = withContext(Dispatchers.IO) { SecurityExtra.run(ctxApp) }
-        val wait = 600 - (System.currentTimeMillis() - started)
-        if (wait > 0) delay(wait.milliseconds)
+        job.cancel()
         report = r
         val ignored = data.prefs.ignoredSecurity
-        if (r.danger.isEmpty() && r.warnings.none { it.id !in ignored }) {
-            safeShown = true
-            delay(900.milliseconds)
-            onPass()
-        }
+        if (r.danger.isEmpty() && r.warnings.none { it.id !in ignored }) onPass()
     }
     val r = report
     when {
-        r == null -> CheckingScreen()
+        r == null -> if (slow) CheckingScreen() else Box(Modifier.fillMaxSize().background(C.Bg))
         r.danger.isNotEmpty() -> BlockedScreen(r.danger)
-        safeShown -> SafeScreen(r)
+        r.warnings.none { it.id !in data.prefs.ignoredSecurity } -> Box(Modifier.fillMaxSize().background(C.Bg))
         else -> WarningScreen(
             items = r.warnings.filter { it.id !in data.prefs.ignoredSecurity },
             onContinue = { ignoreIds ->
@@ -167,59 +167,6 @@ private fun CheckingScreen() {
         Spacer(Modifier.height(8.dp))
         Text("Đang kiểm tra bảo mật…", color = C.Sub2, fontSize = 16.sp)
     }
-}
-
-@Composable
-private fun SafeScreen(r: SecReport) {
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        GlowLogo(SAFE_GREEN, C.AccentA, spin = false) {
-            Box(
-                Modifier.offset(6.dp, 6.dp).size(54.dp).glow(CircleShape, 14.dp, SAFE_GREEN).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF6EF2B4), Color(0xFF1FAF78))))
-                    .border(4.dp, C.Bg, CircleShape),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
-        }
-        Spacer(Modifier.height(26.dp))
-        Text("Thiết bị an toàn", color = SAFE_GREEN, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(6.dp))
-        Text("Đang vào Danh bạ số…", color = C.Sub2, fontSize = 15.sp)
-        Spacer(Modifier.height(18.dp))
-        // Các mục đạt: lưới 2×2, ô bằng nhau
-        val okItems = r.items.filter { it.level == SecLevel.OK }
-        okItems.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { i -> SafeTile(i, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/** Ô nhỏ trong lưới màn "Thiết bị an toàn". */
-@Composable
-private fun SafeTile(i: SecItem, modifier: Modifier) {
-    Row(
-        modifier.height(66.dp).clip(RoundedCornerShape(16.dp)).background(C.Card).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                .background(Brush.linearGradient(listOf(C.Green.copy(alpha = 0.12f), C.Green.copy(alpha = 0.24f)))),
-            contentAlignment = Alignment.Center
-        ) { Icon(secIcon(i), null, tint = C.Green, modifier = Modifier.size(20.dp)) }
-        Spacer(Modifier.width(10.dp))
-        Text(shortTitle(i), color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
-    }
-}
-
-/** Tên ngắn cho ô lưới. */
-private fun shortTitle(i: SecItem): String = when {
-    i.id == "sig" -> "App chính chủ"
-    i.id == "root" -> "Không bị root"
-    i.id == "lock" -> "Có khóa màn hình"
-    i.id.startsWith("a11y") -> "Không có app lạ"
-    else -> i.title
 }
 
 @Composable
@@ -300,6 +247,8 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
     var shown by remember { mutableIntStateOf(0) }
     var scanning by remember { mutableStateOf(false) }
     var checkedAt by remember { mutableLongStateOf(0L) }
+    // Mã con dấu ẩn đi; giữ lâu 3 giây vào thẻ trên cùng mới hiện (dành cho người lập trình)
+    var showSig by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun recheck() {
@@ -343,7 +292,14 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val r = report
-            SecHero(r, scanning, shown, checkedAt)
+            Box(
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        val released = withTimeoutOrNull(3.seconds) { tryAwaitRelease() }
+                        if (released == null) showSig = !showSig
+                    })
+                }
+            ) { SecHero(r, scanning, shown, checkedAt) }
             if (r != null) SecList(r.items, if (scanning) shown else r.items.size)
             PrimaryButton(
                 if (scanning) "Đang kiểm tra…" else "Kiểm tra lại",
@@ -356,8 +312,8 @@ fun SecurityScreen(data: AppData, onBack: () -> Unit) {
                         Actions.toast(ctx, "Lần mở app sau sẽ hỏi lại các cảnh báo")
                     }
                 }
-                // Mã con dấu – dùng để cài kiểm tra "app chính chủ"
-                CardBox {
+                // Mã con dấu – dùng để cài kiểm tra "app chính chủ" (chỉ hiện khi giữ lâu thẻ trên cùng)
+                if (showSig) CardBox {
                     Text("Mã con dấu của bản app này", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(r.signature.ifEmpty { "Không đọc được" }, color = C.Sub2, fontSize = 12.sp)
@@ -637,28 +593,6 @@ private fun SecRow(i: SecItem, phase: Int = 0) {
 
 // ───────────────────────── Xem trước trong Android Studio (Preview) ─────────────────────────
 // Bấm nút "Split" góc trên bên phải để xem. DỮ LIỆU MẪU, không có trong app thật.
-
-private val previewReport = SecReport(
-    items = listOf(
-        SecItem("sig", SecLevel.OK, "App chính chủ, không bị sửa", ""),
-        SecItem("root", SecLevel.OK, "Máy không bị root", ""),
-        SecItem("lock", SecLevel.OK, "Có khóa màn hình", ""),
-        SecItem("a11y", SecLevel.OK, "Không có app lạ đọc màn hình", ""),
-    ),
-    signature = "",
-)
-
-@androidx.compose.ui.tooling.preview.Preview(name = "Thiết bị an toàn · Sáng", widthDp = 360, heightDp = 780)
-@Composable
-private fun PreviewSafeLight() = AppTheme(theme = 0, mode = 1) {
-    Box(Modifier.fillMaxSize().background(C.Bg)) { SafeScreen(previewReport) }
-}
-
-@androidx.compose.ui.tooling.preview.Preview(name = "Thiết bị an toàn · Tối", widthDp = 360, heightDp = 780)
-@Composable
-private fun PreviewSafeDark() = AppTheme(theme = 0, mode = 2) {
-    Box(Modifier.fillMaxSize().background(C.Bg)) { SafeScreen(previewReport) }
-}
 
 @androidx.compose.ui.tooling.preview.Preview(name = "Kiểm tra bảo mật · có điểm cần lưu ý", widthDp = 360, heightDp = 640)
 @Composable

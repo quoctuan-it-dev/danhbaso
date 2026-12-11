@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.quoctuan.danhbaso.util.PhoneUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.quoctuan.danhbaso.ui.KbStyle
 
 /** Dữ liệu dùng chung cho mọi màn hình. Gọi [refresh] để đọc lại từ điện thoại. */
 class AppData(context: Context) {
@@ -81,7 +82,19 @@ class AppData(context: Context) {
     fun changeKbSearchApp(v: Boolean) { kbSearchApp = v; prefs.kbSearchApp = v }
     fun changeKbSaveApp(v: Boolean) { kbSaveApp = v; prefs.kbSaveApp = v }
     fun changeKbScale(v: Float) { kbScale = v.coerceIn(0f, 1f); prefs.kbScale = kbScale }
-    fun resetKeyboard() { changeKbSearchApp(true); changeKbSaveApp(true); changeKbScale(0.45f) }
+    var kbLayout by mutableIntStateOf(prefs.kbLayout.coerceIn(0, 1))
+        private set
+    var kbColor by mutableIntStateOf(prefs.kbColor.coerceIn(0, 2))
+        private set
+    fun changeKbLayout(v: Int) { kbLayout = v.coerceIn(0, 1); prefs.kbLayout = kbLayout; KbStyle.layout = kbLayout }
+    fun changeKbColor(v: Int) { kbColor = v.coerceIn(0, 2); prefs.kbColor = kbColor; KbStyle.color = kbColor }
+    fun resetKeyboard() { changeKbSearchApp(true); changeKbSaveApp(true); changeKbScale(0.45f); changeKbLayout(0); changeKbColor(0) }
+
+    init {
+        // Bàn phím app đọc kiểu & màu từ đây
+        KbStyle.layout = kbLayout
+        KbStyle.color = kbColor
+    }
 
     /** Nhóm của Gmail đang chọn, và thành viên của từng nhóm (mã nhóm → mã liên hệ). */
     var groups by mutableStateOf<List<GroupInfo>>(emptyList())

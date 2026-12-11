@@ -18,6 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SimCard
@@ -50,6 +57,13 @@ import com.quoctuan.danhbaso.util.PhoneUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Nút chính (dải màu) dùng chung cho các màn công cụ. */
 @Composable
@@ -57,14 +71,14 @@ internal fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled:
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier.heightIn(min = 46.dp).clip(shape)
-            .background(if (enabled) C.accent else androidx.compose.ui.graphics.SolidColor(C.Card2))
+            .background(if (enabled) C.accent else SolidColor(C.Card2))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text, color = if (enabled) C.OnBlue else C.Sub, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-            textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -175,13 +189,13 @@ fun DuplicatesScreen(data: AppData, onBack: () -> Unit, onChanged: () -> Unit) {
                         for (n in names) ChoiceRow(radio = true, on = curName == n, title = n) { nameSel = nameSel + (id to n) }
                         ChoiceRow(radio = true, on = curName == "", title = "Gõ tên khác…") { nameSel = nameSel + (id to "") }
                         if (curName == "") {
-                            androidx.compose.material3.OutlinedTextField(
+                            OutlinedTextField(
                                 value = customName[id] ?: "", onValueChange = { customName = customName + (id to it.take(60)) },
                                 singleLine = true, label = { Text("Tên mới") },
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words
                                 ),
-                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = C.Text, unfocusedTextColor = C.Text,
                                     focusedBorderColor = C.Blue, unfocusedBorderColor = C.Border,
                                 ),
@@ -314,7 +328,7 @@ private fun ResultCard(ok: Boolean, title: String, sub: String?, onClose: (() ->
     ) {
         Box(
             Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(col.copy(alpha = 0.12f), col.copy(alpha = 0.24f)))),
+                .background(Brush.linearGradient(listOf(col.copy(alpha = 0.12f), col.copy(alpha = 0.24f)))),
             contentAlignment = Alignment.Center
         ) {
             if (ok) Icon(Icons.Filled.Check, null, tint = col, modifier = Modifier.size(22.dp))
@@ -351,11 +365,11 @@ private fun allPhones(g: DupGroup): List<Pair<String, String>> {
 private fun ChoiceRow(radio: Boolean, on: Boolean, title: String, sub: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (on) C.GreenBg else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (on) C.GreenBg else Color.Transparent)
             .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val shape = if (radio) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(6.dp)
+        val shape = if (radio) CircleShape else RoundedCornerShape(6.dp)
         Box(
             Modifier.size(22.dp).clip(shape)
                 .then(if (!radio && on) Modifier.background(C.Green) else Modifier.border(2.dp, if (on) C.Green else C.TickOff, shape)),
@@ -435,47 +449,47 @@ fun CopySimGmailScreen(data: AppData, onBack: () -> Unit, onChanged: () -> Unit)
                 acc == null -> CardBox { Text("Máy chưa có tài khoản Gmail. Thêm Gmail trong Cài đặt của điện thoại trước.", color = C.Orange) }
                 !sim.available -> CardBox { Text("Không đọc được SIM (máy không có SIM hoặc không cho phép đọc).", color = C.Orange) }
                 else -> {
-                    Text(
-                        "Gmail: $acc · SIM: " + (if (sim.maxRecords > 0) "${sim.used}/${sim.maxRecords} số" else "đang dùng"),
-                        color = C.Sub2, fontSize = 14.sp
+                    // Thẻ tổng quan: SIM ⇄ Gmail
+                    SyncOverview(
+                        simUsed = sim.used, simMax = sim.maxRecords, account = acc,
+                        gmailCount = data.accountCounts[acc] ?: 0
                     )
-                    // SIM → Gmail
-                    CardBox(modifier = Modifier.glowBorder(RoundedCornerShape(20.dp))) {
-                        Text("📲  SIM → Gmail", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Gap(6)
-                        val n = simToGmail?.size
-                        Text(
-                            when (n) {
-                                null -> "Đang kiểm tra…"
-                                0 -> "Mọi số trong SIM đã có trong Gmail."
-                                else -> "Có $n số trong SIM chưa có trong Gmail. Chép vào Gmail để không mất khi hư hoặc mất SIM."
-                            },
-                            color = C.Sub2, fontSize = 14.sp
-                        )
-                        Gap(10)
-                        PrimaryButton("Chép ${n ?: 0} số vào Gmail", enabled = !busy && (n ?: 0) > 0, modifier = Modifier.fillMaxWidth()) {
-                            val list = simToGmail ?: return@PrimaryButton
+                    val nA = simToGmail?.size
+                    val nB = gmailToSim?.size
+                    if (nA == 0 && nB == 0) {
+                        // Đã khớp hai bên: dấu ✓ to thay cho 2 nút "Chép 0 số"
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.GreenBg).padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                Modifier.size(56.dp).glow(CircleShape, 12.dp, C.Green).clip(CircleShape).background(C.Green),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+                            Gap(10)
+                            Text("SIM và Gmail đã khớp nhau", color = C.Green, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Số nào trong SIM cũng có trong Gmail và ngược lại.", color = C.Sub2, fontSize = 13.sp)
+                        }
+                    } else {
+                        CopyActionCard(
+                            title = "SIM → Gmail", color = Color(0xFF2F6FD6), count = nA,
+                            done = "Mọi số trong SIM đã có trong Gmail.",
+                            todo = "số trong SIM chưa có trong Gmail. Chép vào để không mất khi hư hoặc mất SIM.",
+                            names = simToGmail.orEmpty().map { it.name.ifBlank { it.number } },
+                            button = "Chép ${nA ?: 0} số vào Gmail", enabled = !busy
+                        ) {
+                            val list = simToGmail ?: return@CopyActionCard
                             startCopy("Gmail") { withContext(Dispatchers.IO) { data.cleanup.copySimToGmail(list, acc) { i, t -> progress = i.toFloat() / t } } }
                         }
-                    }
-                    // Gmail → SIM
-                    CardBox(modifier = Modifier.glowBorder(RoundedCornerShape(20.dp))) {
-                        Text("💳  Gmail → SIM", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Gap(6)
-                        val n = gmailToSim?.size
-                        Text(
-                            when (n) {
-                                null -> "Đang kiểm tra…"
-                                0 -> "Mọi người trong Gmail đã có trong SIM."
-                                else -> "Có $n số chưa có trong SIM" +
-                                    (if (sim.free >= 0) ", SIM còn trống ${sim.free} chỗ" else "") +
-                                    ". Tên dài sẽ được rút gọn, bỏ dấu. Mỗi người chỉ chép số đầu tiên."
-                            },
-                            color = C.Sub2, fontSize = 14.sp
-                        )
-                        Gap(10)
-                        PrimaryButton("Chép ${n ?: 0} số vào SIM", enabled = !busy && (n ?: 0) > 0, modifier = Modifier.fillMaxWidth()) {
-                            val list = gmailToSim ?: return@PrimaryButton
+                        CopyActionCard(
+                            title = "Gmail → SIM", color = Color(0xFFFF8A3D), count = nB,
+                            done = "Mọi người trong Gmail đã có trong SIM.",
+                            todo = "số chưa có trong SIM" + (if (sim.free >= 0) " · SIM còn trống ${sim.free} chỗ" else "") +
+                                ". Tên lưu vào SIM không dấu, mỗi người chép số đầu tiên.",
+                            names = gmailToSim.orEmpty().map { it.name },
+                            button = "Chép ${nB ?: 0} số vào SIM", enabled = !busy
+                        ) {
+                            val list = gmailToSim ?: return@CopyActionCard
                             startCopy("SIM") { withContext(Dispatchers.IO) { data.cleanup.copyGmailToSim(list) { i, t -> progress = i.toFloat() / t } } }
                         }
                     }
@@ -494,6 +508,94 @@ fun CopySimGmailScreen(data: AppData, onBack: () -> Unit, onChanged: () -> Unit)
                 }
             }
             Gap(24)
+        }
+    }
+}
+
+/** Thẻ tổng quan: ô SIM (thanh dung lượng) ⇄ ô Gmail. */
+@Composable
+private fun SyncOverview(simUsed: Int, simMax: Int, account: String, gmailCount: Int) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF0E3A6E), Color(0xFF1565C0), Color(0xFF1FB5E8))))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OverviewBox(Modifier.weight(1f), Icons.Filled.SimCard, "SIM", if (simMax > 0) "$simUsed/$simMax số" else "$simUsed số") {
+            if (simMax > 0) {
+                Gap(6)
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
+                    Box(
+                        Modifier.fillMaxWidth((simUsed.toFloat() / simMax).coerceIn(0f, 1f)).height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)).background(Color(0xFF7CF5C0))
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier.padding(horizontal = 8.dp).size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.SyncAlt, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+        OverviewBox(Modifier.weight(1f), Icons.Filled.AlternateEmail, "Gmail", "$gmailCount liên hệ") {
+            Text(account, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun OverviewBox(
+    modifier: Modifier, icon: ImageVector, title: String, value: String,
+    extra: @Composable () -> Unit,
+) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.12f)).padding(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Gap(4)
+        Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        extra()
+    }
+}
+
+/** Thẻ hành động chép: biểu tượng màu, số lượng, vài tên xem trước, nút chép. */
+@Composable
+private fun CopyActionCard(
+    title: String, color: Color, count: Int?, done: String, todo: String, names: List<String>,
+    button: String, enabled: Boolean, onCopy: () -> Unit,
+) {
+    val n = count ?: 0
+    CardBox {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = color, modifier = Modifier.size(22.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Text(title, color = C.Text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            if (count != null) Text(
+                if (n == 0) "Đủ" else "$n số", color = if (n == 0) C.Green else color, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background((if (n == 0) C.Green else color).copy(alpha = 0.13f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+        Gap(8)
+        Text(
+            when (count) { null -> "Đang kiểm tra…"; 0 -> done; else -> "Có $n $todo" },
+            color = C.Sub2, fontSize = 13.5.sp, lineHeight = 19.sp
+        )
+        if (n > 0) {
+            Gap(8)
+            // Xem trước vài người sẽ được chép
+            Text(
+                names.take(4).joinToString(" · ") + if (names.size > 4) " · +${names.size - 4}" else "",
+                color = C.Text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.Search).padding(10.dp)
+            )
+            Gap(10)
+            PrimaryButton(button, enabled = enabled, modifier = Modifier.fillMaxWidth(), onClick = onCopy)
         }
     }
 }

@@ -33,6 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,6 +57,25 @@ import java.text.Normalizer
  * Bàn phím không giữ chữ, chỉ báo "vừa bấm phím gì".
  */
 enum class KbMode { LETTERS, NUMBERS }
+
+/**
+ * Kiểu bàn phím đang chọn (☰ → Bàn phím). AppData gán lúc mở app và khi đổi trong menu.
+ * [layout]: 0 = Như điện thoại (phím tròn, chữ thường), 1 = Chữ to (phím vuông, chữ IN HOA to).
+ * [color]: 0 = Viền xanh, 1 = Trắng xám, 2 = Phím đậm.
+ */
+object KbStyle {
+    var layout by mutableIntStateOf(0)
+    var color by mutableIntStateOf(0)
+}
+
+/** Màu của bàn phím theo [KbStyle.color]. */
+private class KbPal(val bg: Color, val key: Color, val fnKey: Color, val text: Color, val sub: Color, val border: Boolean)
+
+private fun kbPal(): KbPal = when (KbStyle.color) {
+    1 -> KbPal(Color(0xFFD9DEE3), Color.White, Color(0xFFBCC5CD), Color(0xFF1F2A33), Color(0xFF3D4A55), false)
+    2 -> KbPal(Color(0xFF141B20), Color(0xFF2C363E), Color(0xFF1F282F), Color.White, Color(0xFFBFE9D4), false)
+    else -> KbPal(C.Bg, C.Bg, C.Bg, C.Text, C.Sub2, true)
+}
 
 /** Chiều cao một phím theo cỡ người dùng chọn trong menu (0 = nhỏ nhất, 1 = to nhất). */
 private fun keyHeight(scale: Float): Dp = (42f + 20f * scale.coerceIn(0f, 1f)).dp
@@ -89,13 +112,29 @@ fun AppKeyboard(
     showPlus: Boolean = false,
     showTabs: Boolean = true,
 ) {
-    val h = keyHeight(scale)
-    val f = keyFont(scale)
+    val pal = kbPal()
+    val big = KbStyle.layout == 1
+    val h = keyHeight(scale) + if (big) 6.dp else 0.dp
+    val f = (keyFont(scale).value + if (big) 3 else 0).sp
     Column(
-        modifier.fillMaxWidth().background(C.Bg)
+        modifier.fillMaxWidth().background(pal.bg)
             .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 8.dp)
     ) {
         // Hàng trên cùng: chọn dấu (ô Tên) hoặc gợi ý tên (ô tìm) – chỉ ở bàn phím chữ
+        // Ô Tên: gợi ý cả tên có dấu nằm gọn 1 dòng, KHÔNG che thanh chọn dấu bên dưới
+        if (mode == KbMode.LETTERS && firstIsMain && suggestions.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    suggestions.first(), color = C.Green, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)).background(C.GreenBg)
+                        .border(1.5.dp, C.Green, RoundedCornerShape(12.dp))
+                        .clickable { onSuggestion(0) }.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("← bấm để thay cả tên", color = pal.sub, fontSize = 11.5.sp, maxLines = 1)
+            }
+        }
         if (mode == KbMode.LETTERS && accent != null) {
             val orange = Color(0xFFF0B37E)
             val on = Color(0xFFFF8A3D)
@@ -129,34 +168,19 @@ fun AppKeyboard(
                     }
                 }
             }
-        } else if (mode == KbMode.LETTERS && suggestions.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().height(if (firstIsMain) 44.dp else 40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        } else if (mode == KbMode.LETTERS && !firstIsMain && suggestions.isNotEmpty()) {
+            // Ô tìm kiếm: tối đa 3 gợi ý ngang hàng, gợi ý đầu tô xanh
+            Row(Modifier.fillMaxWidth().height(40.dp).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 suggestions.take(3).forEachIndexed { i, s ->
-                    if (firstIsMain) {
-                        // Ô lưu số: gợi ý cả tên nổi bật, lựa chọn phụ nhỏ hơn
-                        if (i > 0) Spacer(Modifier.width(6.dp))
-                        val main = i == 0
-                        Text(
-                            s, color = if (main) C.Green else C.Text, fontSize = 15.sp,
-                            fontWeight = if (main) FontWeight.ExtraBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(if (main) 2f else 1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (main) C.GreenBg else C.Card)
-                                .border(if (main) 1.5.dp else 1.dp, if (main) C.Green else C.Line, RoundedCornerShape(12.dp))
-                                .clickable { onSuggestion(i) }.padding(horizontal = 6.dp, vertical = 7.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    } else {
-                        if (i > 0) Box(Modifier.width(1.dp).height(22.dp).background(C.Line))
-                        Text(
-                            s, color = if (i == 0) C.Green else C.Text, fontSize = 15.sp,
-                            fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSuggestion(i) }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
+                    if (i > 0) Box(Modifier.width(1.dp).height(22.dp).background(pal.sub.copy(alpha = 0.3f)))
+                    Text(
+                        s, color = if (i == 0) C.Green else pal.text, fontSize = 15.sp,
+                        fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSuggestion(i) }
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -184,40 +208,44 @@ fun AppKeyboard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (r == 2 && showShift) {
-                        Key(h, 1.5f, onClick = onShift, on = upper) {
-                            Icon(Icons.Filled.KeyboardArrowUp, "Viết hoa", tint = if (upper) C.Green else C.Sub2)
+                        Key(h, 1.5f, onClick = onShift, on = upper, fn = true) {
+                            Icon(Icons.Filled.KeyboardArrowUp, "Viết hoa", tint = if (upper) C.Green else pal.sub)
                         }
                     }
                     row.forEach { c ->
                         val ch = if (upper) c.uppercaseChar() else c
-                        Key(h, 1f, onClick = { onKey(ch) }) { Text(ch.toString(), color = C.Text, fontSize = f) }
+                        // Kiểu "Chữ to": phím luôn ghi IN HOA cho dễ đọc, nhưng gõ ra theo hoa/thường như bình thường
+                        Key(h, 1f, onClick = { onKey(ch) }) {
+                            Text(if (big) ch.uppercase() else ch.toString(), color = pal.text, fontSize = f,
+                                fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal)
+                        }
                     }
                     if (r == 2) {
-                        Key(h, 1.5f, onClick = onBackspace, onLong = onClear) {
-                            Icon(Icons.AutoMirrored.Filled.Backspace, "Xóa", tint = C.Sub2)
+                        Key(h, 1.5f, onClick = onBackspace, onLong = onClear, fn = true) {
+                            Icon(Icons.AutoMirrored.Filled.Backspace, "Xóa", tint = pal.sub)
                         }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth()) {
-                Key(h, 1f, onClick = { onKey(' ') }) { Text("Cách", color = C.Sub2, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                Key(h, 1f, onClick = { onKey(' ') }, fn = true) { Text("Cách", color = pal.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             }
         } else {
             val nh = h + 6.dp
             val nf = (f.value + 4).sp
             listOf("123", "456", "789").forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { c -> Key(nh, 1f, onClick = { onKey(c) }) { Text(c.toString(), color = C.Text, fontSize = nf) } }
+                    row.forEach { c -> Key(nh, 1f, onClick = { onKey(c) }) { Text(c.toString(), color = pal.text, fontSize = nf) } }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (showPlus) Key(nh, 1f, onClick = { onKey('+') }) { Text("+", color = C.Text, fontSize = nf) }
+                if (showPlus) Key(nh, 1f, onClick = { onKey('+') }) { Text("+", color = pal.text, fontSize = nf) }
                 else Spacer(Modifier.weight(1f))
-                Key(nh, 1f, onClick = { onKey('0') }) { Text("0", color = C.Text, fontSize = nf) }
-                Key(nh, 1f, onClick = onBackspace, onLong = onClear) {
+                Key(nh, 1f, onClick = { onKey('0') }) { Text("0", color = pal.text, fontSize = nf) }
+                Key(nh, 1f, onClick = onBackspace, onLong = onClear, fn = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.Backspace, null, tint = C.Sub2)
-                        Text(" Xóa", color = C.Sub2, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.AutoMirrored.Filled.Backspace, null, tint = pal.sub)
+                        Text(" Xóa", color = pal.sub, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -229,30 +257,38 @@ fun AppKeyboard(
 private fun TabPill(text: String, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Text(
-        text, color = if (on) C.Green else C.Sub, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(shape).background(if (on) C.BlueBg else C.Search)
+        text, color = if (on) C.Green else kbPal().sub, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.clip(shape).background(if (on) C.BlueBg else if (KbStyle.color == 0) C.Search else kbPal().fnKey)
             .then(if (on) Modifier.border(1.5.dp, C.AccentA, shape) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp)
     )
 }
 
-/** Một phím: bo tròn, viền xanh phát sáng giống bàn phím gọi; bấm thì sáng lên và rung nhẹ. */
+/** Một phím. Kiểu & màu theo [KbStyle]; bấm thì sáng lên và rung nhẹ. [fn] = phím chức năng (⇧ ⌫ Cách). */
 @Composable
 private fun RowScope.Key(
-    h: Dp, weight: Float, onClick: () -> Unit, onLong: (() -> Unit)? = null, on: Boolean = false,
+    h: Dp, weight: Float, onClick: () -> Unit, onLong: (() -> Unit)? = null, on: Boolean = false, fn: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
-    val src = androidx.compose.runtime.remember { MutableInteractionSource() }
+    val pal = kbPal()
+    val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     LaunchedEffect(pressed) { if (pressed) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
-    val shape = RoundedCornerShape(h / 2)
+    val shape = if (KbStyle.layout == 1 || !pal.border) RoundedCornerShape(10.dp) else RoundedCornerShape(h / 2)
+    val base = if (fn) pal.fnKey else pal.key
     Box(
         Modifier.weight(weight).height(h)
-            .then(if (pressed) Modifier.glow(shape, 12.dp) else Modifier)
+            .then(if (pressed && pal.border) Modifier.glow(shape, 12.dp) else Modifier)
             .clip(shape)
-            .background(if (pressed || on) C.BlueBg else C.Bg)
-            .then(if (pressed) Modifier.border(1.5.dp, C.AccentA, shape) else Modifier.glowBorder(shape, 1.5.dp))
+            .background(if (pressed || on) C.BlueBg else base)
+            .then(
+                when {
+                    pressed -> Modifier.border(1.5.dp, C.AccentA, shape)
+                    pal.border -> Modifier.glowBorder(shape, 1.5.dp)
+                    else -> Modifier
+                }
+            )
             .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = onLong),
         contentAlignment = Alignment.Center
     ) { content() }
